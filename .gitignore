@@ -1,0 +1,11 @@
+/target
+/.legacy-python
+**/*.rs.bk
+*.pdb
+.DS_Store
+Thumbs.db
+dist/
+*.deb
+*.tar.gz
+*.zip
+*.exe

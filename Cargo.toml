@@ -1,0 +1,40 @@
+[package]
+name = "readerfast"
+version = "1.0.0"
+edition = "2021"
+description = "Lector ultrarrápido en Rust de texto, PDF e imágenes (OCR) en voz alta con Piper TTS para Windows y Linux"
+authors = ["LUISFTEC <74120641+LUISFTEC@users.noreply.github.com>"]
+license = "MIT"
+repository = "https://github.com/LUISFTEC/readerfast"
+
+[dependencies]
+eframe = "0.31"
+egui = "0.31"
+rodio = { version = "0.20", default-features = false }
+arboard = "3.4"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "tiff", "gif"] }
+pdf-extract = "0.7"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+directories = "5"
+tempfile = "3"
+crossbeam-channel = "0.5"
+ureq = { version = "2", default-features = false, features = ["tls"] }
+md-5 = "0.10"
+log = "0.4"
+env_logger = "0.11"
+rfd = "0.15"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(not(target_os = "windows"))'.dependencies]
+flate2 = "1"
+tar = "0.4"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
