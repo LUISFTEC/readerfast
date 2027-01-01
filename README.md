@@ -2,79 +2,54 @@
 
 Lector ultrarrápido escrito en **Rust** para leer texto, documentos **PDF** e imágenes (**OCR**) en voz alta con voces neuronales locales **Piper TTS**, disponible de forma nativa para **Windows** y **Linux**.
 
-## Características
+## Características principales (v1.1.0)
 
 - **100% nativo en Rust**: arranque instantáneo, consumo mínimo de memoria y síntesis neuronal local hasta ~17× más rápida que el tiempo real con proceso Piper residente.
-- **Multiplataforma real**: binarios nativos e instaladores para **Windows x64** y **Linux x86_64**.
-- **Lectura inteligente**:
-  - Segmentación por frases respetando abreviaturas en español (`Dr.`, `Av.`, `pág.`, `etc.`).
-  - Resaltado en tiempo real sincronizado por muestra de audio y desplazamiento automático.
-  - Clic en cualquier frase para saltar directamente a ese punto.
-  - Control de velocidad (`0.75×` a `1.50×`), pausa/reanudación, frase anterior/siguiente y control de volumen.
-- **PDF, imágenes (OCR) y portapapeles inteligente**:
-  - Extracción nativa de PDF en Rust (sin dependencias externas para PDFs de texto) con soporte OCR automático para PDFs escaneados y fotos (si Tesseract está instalado).
-  - Arrastrar y soltar archivos directamente en la ventana.
-  - Pegado inteligente desde el portapapeles (detecta imágenes para OCR o limpia texto copiado).
-  - Limpieza automática de guiones de salto de línea, ligaduras, números de página y expansión de símbolos (`%`, `°C`, `°F`, URLs).
-- **Voces y diseño**:
-  - Descarga automática en un clic del motor Piper y voces neuronales en español (`Español México · Claude Alta`, `Español España · Davefx Media`, `English US · Lessac`) desde la propia aplicación.
-  - Temas **Claro**, **Oscuro** y **Sepia**, además de tamaño de letra ajustable (`A−` / `Normal` / `A+`).
+- **13 voces neuronales descargables en un clic** (sin conexión tras la descarga):
+  - **Español (6):** México (Claude Alta, Ald Media), Argentina (Daniela Alta), España (Davefx, Sharvard, Carlfm).
+  - **Inglés (5):** US (Lessac High/Fast, Ryan High, Amy), UK (Alba).
+  - **Portugués y Francés (2):** Brasil (Faber), Francia (Siwis).
+- **Tema automático del sistema**: sigue el modo **Claro u Oscuro** de Windows y Linux (KDE/GNOME) automáticamente, más modos manuales **Claro**, **Oscuro** y **Sepia** con preferencias persistentes.
+- **Integración con cualquier documento y app**:
+  - **Atajo global `Ctrl+Alt+R`**: selecciona texto en cualquier programa (Word, PDF, navegador, VS Code…) y pulsa `Ctrl+Alt+R` para escucharlo al instante (`Ctrl+Alt+S` pausa/reanuda).
+  - **Modo «Auto-leer Ctrl+C»**: actívalo y cualquier texto que copies en cualquier programa se leerá automáticamente.
+  - **Mini reproductor flotante** siempre encima de otras ventanas.
+  - **Extensión para navegadores** (`browser-extension/` para Vivaldi, Chrome, Edge, Brave): añade **«Leer con ReaderFast»** al clic derecho sobre cualquier texto web.
+  - **Clic derecho en archivos**: los instaladores añaden **«Leer con ReaderFast»** para PDFs, fotos y archivos de texto en Windows Explorer y KDE Dolphin.
+- **PDF, OCR y lectura sincronizada**:
+  - Extracción nativa de PDF en Rust + soporte OCR para fotos y PDFs escaneados.
+  - Resaltado en tiempo real sincronizado por muestra, clic en cualquier frase o en la barra de progreso para saltar, velocidad de `0.75×` a `1.75×`.
 
 ---
 
 ## Descarga e instalación
 
-Ve a la página de **[Releases de ReaderFast](https://github.com/LUISFTEC/readerfast/releases/latest)** y elige tu sistema operativo:
+Ve a **[Releases de ReaderFast](https://github.com/LUISFTEC/readerfast/releases/latest)** y elige tu sistema operativo:
 
 ### Windows (64-bit)
-
-1. **Instalador automático (recomendado):**
-   - Descarga `ReaderFast-Setup-v1.0.0-windows-x64.exe` y ejecútalo.
-   - Instala ReaderFast y el motor Piper (no requiere permisos de administrador) y crea los accesos directos en el Escritorio y el Menú Inicio.
-2. **Versión portable (ZIP):**
-   - Descarga `readerfast-v1.0.0-windows-x86_64.zip`, descomprímelo y abre `readerfast.exe`.
-3. **Instalación rápida por PowerShell:**
-   ```powershell
-   irm https://raw.githubusercontent.com/LUISFTEC/readerfast/main/packaging/windows/install-windows.ps1 | iex
-   ```
-
-*(Opcional en Windows para OCR de fotos/PDFs escaneados: instala [Tesseract OCR para Windows](https://github.com/UB-Mannheim/tesseract/wiki).)*
+- **Instalador automático (recomendado):** descarga `ReaderFast-Setup-v1.1.0-windows-x64.exe` (incluye Piper, menú contextual en Explorer y extensión del navegador; no requiere administrador).
+- **Versión portable:** descarga `readerfast-v1.1.0-windows-x86_64.zip`, descomprímelo y abre `readerfast.exe`.
+- **PowerShell en un comando:**
+  ```powershell
+  irm https://raw.githubusercontent.com/LUISFTEC/readerfast/main/packaging/windows/install-windows.ps1 | iex
+  ```
 
 ### Linux (64-bit)
+- **Ubuntu / Debian / Mint (`.deb`):**
+  ```bash
+  sudo apt install ./readerfast_1.1.0_amd64.deb
+  ```
+- **Cualquier distribución Linux (`.tar.gz`, sin `sudo`):**
+  ```bash
+  tar -xzf readerfast-v1.1.0-linux-x86_64.tar.gz && cd readerfast && ./install.sh
+  ```
+- **Instalación en un comando:**
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/LUISFTEC/readerfast/main/packaging/linux/install-linux.sh | bash
+  ```
 
-1. **Ubuntu / Debian / Linux Mint (`.deb`):**
-   ```bash
-   sudo apt install ./readerfast_1.0.0_amd64.deb
-   ```
-2. **Cualquier distribución Linux (`.tar.gz`, sin `sudo`):**
-   ```bash
-   tar -xzf readerfast-v1.0.0-linux-x86_64.tar.gz
-   cd readerfast
-   ./install.sh
-   ```
-3. **Instalación en un comando:**
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/LUISFTEC/readerfast/main/packaging/linux/install-linux.sh | bash
-   ```
-
-*(Opcional en Linux para OCR de fotos/PDFs escaneados: `sudo apt install tesseract-ocr tesseract-ocr-spa poppler-utils`.)*
-
----
-
-## Compilar desde código fuente
-
-Requisitos: [Rust](https://rustup.rs/) (stable). En Linux instala además `libasound2-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev pkg-config`.
-
-```bash
-git clone https://github.com/LUISFTEC/readerfast.git
-cd readerfast
-cargo build --release
-./target/release/readerfast
-```
-
-## Atajos de teclado
-
-- `Ctrl + O`: Abrir PDF, foto o archivo de texto
-- `Espacio`: Pausar / reanudar durante la lectura
-- `←` / `→`: Frase anterior / siguiente
-- `Esc`: Detener lectura
+### Extensión de clic derecho en Vivaldi / Chrome / Edge / Brave
+1. Abre `chrome://extensions` (o `vivaldi://extensions`).
+2. Activa **Modo desarrollador**.
+3. Pulsa **Cargar descomprimida** y selecciona la carpeta `browser-extension` incluida en la instalación.
+4. Selecciona cualquier texto en una página web → clic derecho → **Leer con ReaderFast**.

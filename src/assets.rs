@@ -1,5 +1,5 @@
-//! Gestión multiplataforma (Windows y Linux) de rutas, voces Piper y descarga automática
-//! del motor Piper C++ y voces neuronales en español.
+//! Gestión multiplataforma (Windows y Linux) de rutas, catálogo ampliado de voces Piper
+//! y descarga/gestión automática del motor Piper C++ y modelos neuronales.
 
 use directories::ProjectDirs;
 use md5::{Digest, Md5};
@@ -18,34 +18,170 @@ pub const PIPER_RELEASE_URL: &str =
 pub const PIPER_RELEASE_URL: &str =
     "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoiceLangGroup {
+    Spanish,
+    English,
+    Other,
+}
+
 #[derive(Debug, Clone)]
 pub struct CatalogVoice {
     pub id: &'static str,
     pub label: &'static str,
+    pub region: &'static str,
+    pub quality: &'static str,
+    pub gender: &'static str,
+    pub group: VoiceLangGroup,
     pub base_url: &'static str,
     pub onnx_md5: Option<&'static str>,
     pub json_md5: Option<&'static str>,
 }
 
 pub const VOICE_CATALOG: &[CatalogVoice] = &[
+    // --- Español (6 voces neuronales verificadas) ---
     CatalogVoice {
         id: "es_MX-claude-high",
-        label: "Español (México) · Claude Alta",
+        label: "Español (México) · Claude",
+        region: "México",
+        quality: "Alta",
+        gender: "Femenina",
+        group: VoiceLangGroup::Spanish,
         base_url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_MX/claude/high",
         onnx_md5: Some("cb1966e0ff20ca3aa010f6c9a0ce296a"),
         json_md5: Some("36882201922fabb409f18d284af3eddd"),
     },
     CatalogVoice {
+        id: "es_MX-ald-medium",
+        label: "Español (México) · Ald",
+        region: "México",
+        quality: "Media",
+        gender: "Masculina",
+        group: VoiceLangGroup::Spanish,
+        base_url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_MX/ald/medium",
+        onnx_md5: None,
+        json_md5: None,
+    },
+    CatalogVoice {
+        id: "es_AR-daniela-high",
+        label: "Español (Argentina) · Daniela",
+        region: "Argentina",
+        quality: "Alta",
+        gender: "Femenina",
+        group: VoiceLangGroup::Spanish,
+        base_url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_AR/daniela/high",
+        onnx_md5: None,
+        json_md5: None,
+    },
+    CatalogVoice {
         id: "es_ES-davefx-medium",
-        label: "Español (España) · Davefx Media",
+        label: "Español (España) · Davefx",
+        region: "España",
+        quality: "Media",
+        gender: "Masculina",
+        group: VoiceLangGroup::Spanish,
         base_url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/davefx/medium",
         onnx_md5: None,
         json_md5: None,
     },
     CatalogVoice {
+        id: "es_ES-sharvard-medium",
+        label: "Español (España) · Sharvard",
+        region: "España",
+        quality: "Media",
+        gender: "Neutral",
+        group: VoiceLangGroup::Spanish,
+        base_url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/sharvard/medium",
+        onnx_md5: None,
+        json_md5: None,
+    },
+    CatalogVoice {
+        id: "es_ES-carlfm-medium",
+        label: "Español (España) · Carlfm",
+        region: "España",
+        quality: "Media",
+        gender: "Masculina",
+        group: VoiceLangGroup::Spanish,
+        base_url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/carlfm/medium",
+        onnx_md5: None,
+        json_md5: None,
+    },
+    // --- Inglés (5 voces neuronales verificadas) ---
+    CatalogVoice {
+        id: "en_US-lessac-high",
+        label: "English (US) · Lessac",
+        region: "EE. UU.",
+        quality: "Alta",
+        gender: "Femenina",
+        group: VoiceLangGroup::English,
+        base_url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/high",
+        onnx_md5: None,
+        json_md5: None,
+    },
+    CatalogVoice {
+        id: "en_US-ryan-high",
+        label: "English (US) · Ryan",
+        region: "EE. UU.",
+        quality: "Alta",
+        gender: "Masculina",
+        group: VoiceLangGroup::English,
+        base_url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high",
+        onnx_md5: None,
+        json_md5: None,
+    },
+    CatalogVoice {
+        id: "en_US-amy-medium",
+        label: "English (US) · Amy",
+        region: "EE. UU.",
+        quality: "Media",
+        gender: "Femenina",
+        group: VoiceLangGroup::English,
+        base_url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/amy/medium",
+        onnx_md5: None,
+        json_md5: None,
+    },
+    CatalogVoice {
         id: "en_US-lessac-medium",
-        label: "English (US) · Lessac Medium",
+        label: "English (US) · Lessac Fast",
+        region: "EE. UU.",
+        quality: "Media",
+        gender: "Femenina",
+        group: VoiceLangGroup::English,
         base_url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium",
+        onnx_md5: None,
+        json_md5: None,
+    },
+    CatalogVoice {
+        id: "en_GB-alba-medium",
+        label: "English (UK) · Alba",
+        region: "Reino Unido",
+        quality: "Media",
+        gender: "Femenina",
+        group: VoiceLangGroup::English,
+        base_url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alba/medium",
+        onnx_md5: None,
+        json_md5: None,
+    },
+    // --- Otros idiomas (2 voces neuronales verificadas) ---
+    CatalogVoice {
+        id: "pt_BR-faber-medium",
+        label: "Português (Brasil) · Faber",
+        region: "Brasil",
+        quality: "Media",
+        gender: "Masculina",
+        group: VoiceLangGroup::Other,
+        base_url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium",
+        onnx_md5: None,
+        json_md5: None,
+    },
+    CatalogVoice {
+        id: "fr_FR-siwis-medium",
+        label: "Français · Siwis",
+        region: "Francia",
+        quality: "Media",
+        gender: "Femenina",
+        group: VoiceLangGroup::Other,
+        base_url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/siwis/medium",
         onnx_md5: None,
         json_md5: None,
     },
@@ -61,12 +197,12 @@ pub struct VoiceInfo {
 #[derive(Debug, Clone)]
 pub enum SetupEvent {
     Progress { message: String, fraction: f32 },
-    Done { message: String },
+    Done { message: String, voice_id: Option<String> },
     Error(String),
 }
 
 /// Directorio base de datos de ReaderFast en Linux (`~/.local/share/readerfast`)
-/// y Windows (`%LOCALAPPDATA%\ReaderFast\data` o `%LOCALAPPDATA%\readerfast`).
+/// y Windows (`%LOCALAPPDATA%\LUISFTEC\ReaderFast\data`).
 pub fn app_data_dir() -> PathBuf {
     #[cfg(target_os = "linux")]
     {
@@ -93,7 +229,7 @@ pub fn piper_dir() -> PathBuf {
     app_data_dir().join("piper")
 }
 
-/// Directorios donde se buscan voces `.onnx` (incluye compatibilidad con `luifstec-reader` y carpeta portable).
+/// Directorios donde se buscan voces `.onnx`.
 pub fn voice_search_dirs() -> Vec<PathBuf> {
     let mut dirs = vec![voices_dir()];
     if let Ok(exe) = std::env::current_exe() {
@@ -116,7 +252,7 @@ pub fn voice_search_dirs() -> Vec<PathBuf> {
 
 pub fn voice_label_for_id(id: &str) -> String {
     if let Some(entry) = VOICE_CATALOG.iter().find(|v| v.id == id) {
-        return entry.label.to_string();
+        return format!("{} ({})", entry.label, entry.quality);
     }
     id.replace('_', " ").replace('-', " · ")
 }
@@ -143,7 +279,6 @@ pub fn list_available_voices() -> Vec<VoiceInfo> {
             if !seen.insert(stem.to_string()) {
                 continue;
             }
-            // Comprobar que exista su .onnx.json
             let json_path = PathBuf::from(format!("{}.json", onnx_path.display()));
             if !json_path.is_file() {
                 continue;
@@ -164,7 +299,28 @@ pub fn list_available_voices() -> Vec<VoiceInfo> {
     found
 }
 
-/// Busca el ejecutable real de Piper TTS (evita confundirlo con el configurador de ratones `/usr/bin/piper`).
+/// Elimina una voz instalada del directorio del usuario.
+pub fn delete_installed_voice(voice_id: &str) -> Result<(), String> {
+    let mut removed = false;
+    for dir in voice_search_dirs() {
+        let onnx = dir.join(format!("{voice_id}.onnx"));
+        let json = dir.join(format!("{voice_id}.onnx.json"));
+        if onnx.is_file() {
+            fs::remove_file(&onnx).map_err(|e| format!("No se pudo eliminar voz: {e}"))?;
+            removed = true;
+        }
+        if json.is_file() {
+            let _ = fs::remove_file(&json);
+        }
+    }
+    if removed {
+        Ok(())
+    } else {
+        Err("La voz seleccionada no se encontró para eliminar.".to_string())
+    }
+}
+
+/// Busca el ejecutable real de Piper TTS (evita confundirlo con `/usr/bin/piper` de ratones).
 pub fn find_piper_binary() -> Option<PathBuf> {
     let exe_name = if cfg!(windows) { "piper.exe" } else { "piper" };
     let mut candidates = Vec::new();
@@ -178,7 +334,6 @@ pub fn find_piper_binary() -> Option<PathBuf> {
             candidates.push(parent.join(exe_name));
             #[cfg(target_os = "linux")]
             {
-                // Paquete .deb o instalación en /usr/lib/readerfast/piper
                 candidates.push(PathBuf::from("/usr/lib/readerfast/piper").join(exe_name));
                 candidates.push(PathBuf::from("/usr/local/lib/readerfast/piper").join(exe_name));
             }
@@ -385,7 +540,8 @@ pub fn spawn_ensure_runtime_and_voice(
             }
 
             let _ = tx.send(SetupEvent::Done {
-                message: "Motor y voz instalados correctamente".to_string(),
+                message: format!("Voz {} lista para usar", voice_label_for_id(&target_voice)),
+                voice_id: Some(target_voice),
             });
         })
         .ok();

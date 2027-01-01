@@ -47,6 +47,7 @@ jobs:
           mkdir -p dist/linux-bundle/readerfast
           cp target/release/readerfast dist/linux-bundle/readerfast/
           cp assets/icon.png dist/linux-bundle/readerfast/
+          cp -r browser-extension dist/linux-bundle/readerfast/browser-extension
           cp packaging/linux/install-linux.sh dist/linux-bundle/readerfast/install.sh
           chmod +x dist/linux-bundle/readerfast/install.sh dist/linux-bundle/readerfast/readerfast
 
@@ -62,11 +63,26 @@ jobs:
                    "$DEB_ROOT/usr/bin" \
                    "$DEB_ROOT/usr/lib/readerfast" \
                    "$DEB_ROOT/usr/share/applications" \
+                   "$DEB_ROOT/usr/share/kio/servicemenus" \
+                   "$DEB_ROOT/usr/share/readerfast" \
                    "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps"
 
           install -m 755 target/release/readerfast "$DEB_ROOT/usr/bin/readerfast"
           cp -a dist/linux-bundle/readerfast/piper "$DEB_ROOT/usr/lib/readerfast/piper"
+          cp -r browser-extension "$DEB_ROOT/usr/share/readerfast/browser-extension"
           install -m 644 assets/icon.png "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/readerfast.png"
+
+          cat > "$DEB_ROOT/usr/share/kio/servicemenus/readerfast-servicemenu.desktop" <<'EOF'
+          [Desktop Entry]
+          Type=Service
+          MimeType=application/pdf;text/plain;text/markdown;image/png;image/jpeg;image/webp;
+          Actions=ReadWithReaderFast;
+
+          [Desktop Action ReadWithReaderFast]
+          Name=Leer con ReaderFast
+          Icon=readerfast
+          Exec=/usr/bin/readerfast %f
+          EOF
 
           cat > "$DEB_ROOT/usr/share/applications/readerfast.desktop" <<'EOF'
           [Desktop Entry]
@@ -131,6 +147,7 @@ jobs:
           Copy-Item "target\release\readerfast.exe" "$BundleDir\readerfast.exe"
           Copy-Item "assets\icon.ico" "$BundleDir\icon.ico"
           Copy-Item "packaging\windows\install-windows.ps1" "$BundleDir\install-windows.ps1"
+          Copy-Item -Recurse -Force "browser-extension" "$BundleDir\browser-extension"
 
           # Bundle native Piper TTS runtime for Windows x64
           $PiperZip = "dist\piper_windows_amd64.zip"

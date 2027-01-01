@@ -7,11 +7,11 @@ BIN_DIR="${HOME}/.local/bin"
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/readerfast"
 APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps"
+KIO_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/kio/servicemenus"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-mkdir -p "$BIN_DIR" "$DATA_DIR" "$APPS_DIR" "$ICONS_DIR"
+mkdir -p "$BIN_DIR" "$DATA_DIR" "$APPS_DIR" "$ICONS_DIR" "$KIO_DIR"
 
-# 1. Instalar binario + Piper (desde paquete local si existe, o descargando la última release de GitHub)
 if [[ -f "$SCRIPT_DIR/readerfast" ]]; then
   echo "Instalando ReaderFast desde el paquete local…"
   install -m 755 "$SCRIPT_DIR/readerfast" "$BIN_DIR/readerfast"
@@ -19,6 +19,10 @@ if [[ -f "$SCRIPT_DIR/readerfast" ]]; then
     rm -rf "$DATA_DIR/piper"
     cp -a "$SCRIPT_DIR/piper" "$DATA_DIR/piper"
     chmod +x "$DATA_DIR/piper/piper"
+  fi
+  if [[ -d "$SCRIPT_DIR/browser-extension" ]]; then
+    rm -rf "$DATA_DIR/browser-extension"
+    cp -a "$SCRIPT_DIR/browser-extension" "$DATA_DIR/browser-extension"
   fi
   if [[ -f "$SCRIPT_DIR/icon.png" ]]; then
     install -m 644 "$SCRIPT_DIR/icon.png" "$ICONS_DIR/readerfast.png"
@@ -42,18 +46,21 @@ else
     cp -a "$BUNDLE_DIR/piper" "$DATA_DIR/piper"
     chmod +x "$DATA_DIR/piper/piper"
   fi
+  if [[ -d "$BUNDLE_DIR/browser-extension" ]]; then
+    rm -rf "$DATA_DIR/browser-extension"
+    cp -a "$BUNDLE_DIR/browser-extension" "$DATA_DIR/browser-extension"
+  fi
   if [[ -f "$BUNDLE_DIR/icon.png" ]]; then
     install -m 644 "$BUNDLE_DIR/icon.png" "$ICONS_DIR/readerfast.png"
   fi
 fi
 
-# 2. Descargar voz española por defecto si no está ya instalada
+# Descargar voz española por defecto si no está ya instalada
 VOICE_DIR="$DATA_DIR/voices"
-LEGACY_VOICE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/luifstec-reader/voices"
 VOICE="es_MX-claude-high"
 VOICE_URL="https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_MX/claude/high"
 
-if [[ ! -f "$VOICE_DIR/$VOICE.onnx" && ! -f "$LEGACY_VOICE_DIR/$VOICE.onnx" ]]; then
+if [[ ! -f "$VOICE_DIR/$VOICE.onnx" ]]; then
   echo "Descargando voz en español ($VOICE)…"
   mkdir -p "$VOICE_DIR"
   curl -fsSL "$VOICE_URL/$VOICE.onnx.json" -o "$VOICE_DIR/$VOICE.onnx.json.part"
@@ -62,28 +69,49 @@ if [[ ! -f "$VOICE_DIR/$VOICE.onnx" && ! -f "$LEGACY_VOICE_DIR/$VOICE.onnx" ]]; 
   mv "$VOICE_DIR/$VOICE.onnx.part" "$VOICE_DIR/$VOICE.onnx"
 fi
 
-# 3. Crear acceso directo en el menú de aplicaciones
-ICON_NAME="readerfast"
-[[ -f "$ICONS_DIR/readerfast.png" ]] || ICON_NAME="audio-x-generic"
+ICON_PATH="$ICONS_DIR/readerfast.png"
+[[ -f "$ICON_PATH" ]] || ICON_PATH="audio-x-generic"
 
+# Acceso directo en menú de aplicaciones
 cat > "$APPS_DIR/readerfast.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=ReaderFast
 Comment=Lector ultrarrápido de PDF, fotos (OCR) y texto en voz alta
 Exec=$BIN_DIR/readerfast %f
-Icon=$ICON_NAME
+Icon=$ICON_PATH
 Terminal=false
-Categories=AudioVideo;Audio;Office;
-MimeType=application/pdf;text/plain;image/png;image/jpeg;
+Categories=AudioVideo;Audio;
+MimeType=application/pdf;text/plain;text/markdown;image/png;image/jpeg;image/webp;
 StartupNotify=true
 EOF
+chmod +x "$APPS_DIR/readerfast.desktop"
+
+# Menú contextual "Leer con ReaderFast" en KDE Dolphin
+cat > "$KIO_DIR/readerfast-servicemenu.desktop" <<EOF
+[Desktop Entry]
+Type=Service
+MimeType=application/pdf;text/plain;text/markdown;image/png;image/jpeg;image/webp;
+Actions=ReadWithReaderFast;
+
+[Desktop Action ReadWithReaderFast]
+Name=Leer con ReaderFast
+Icon=$ICON_PATH
+Exec=$BIN_DIR/readerfast %f
+EOF
+chmod +x "$KIO_DIR/readerfast-servicemenu.desktop"
 
 command -v update-desktop-database >/dev/null && update-desktop-database "$APPS_DIR" || true
-command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -f -t "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor" >/dev/null 2>&1 || true
+for refresh in kbuildsycoca6 kbuildsycoca5; do
+  if command -v "$refresh" >/dev/null; then
+    "$refresh" >/dev/null 2>&1 || true
+    break
+  fi
+done
 
 echo ""
 echo "ReaderFast instalado correctamente."
 echo "  Ejecutable : $BIN_DIR/readerfast"
-echo "  Acceso menú: $APPS_DIR/readerfast.desktop"
-echo "Ejecuta 'readerfast' o ábrelo desde tu menú de aplicaciones."
+echo "  Menú apps  : $APPS_DIR/readerfast.desktop"
+echo "  Clic derecho (Dolphin): $KIO_DIR/readerfast-servicemenu.desktop"
+echo "  Extensión navegador   : $DATA_DIR/browser-extension"

@@ -1,6 +1,6 @@
 ; Script de instalador Inno Setup para ReaderFast (Windows x64)
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.1.0"
 #endif
 
 [Setup]
@@ -31,11 +31,39 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "contextmenu"; Description: "Añadir «Leer con ReaderFast» al clic derecho en PDF, fotos y texto"; GroupDescription: "Integración con Windows"
 
 [Files]
 Source: "..\..\dist\win-bundle\readerfast.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\dist\win-bundle\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\dist\win-bundle\piper\*"; DestDir: "{app}\piper"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\dist\win-bundle\browser-extension\*"; DestDir: "{app}\browser-extension"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Registry]
+; Menú contextual «Leer con ReaderFast» en Windows Explorer (HKCU, sin administrador)
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\ReaderFast"; ValueType: string; ValueName: ""; ValueData: "Leer con ReaderFast"; Flags: uninsdeletekey; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\ReaderFast"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\icon.ico"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\ReaderFast\command"; ValueType: string; ValueName: ""; ValueData: """{app}\readerfast.exe"" ""%1"""; Tasks: contextmenu
+
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.txt\shell\ReaderFast"; ValueType: string; ValueName: ""; ValueData: "Leer con ReaderFast"; Flags: uninsdeletekey; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.txt\shell\ReaderFast"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\icon.ico"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.txt\shell\ReaderFast\command"; ValueType: string; ValueName: ""; ValueData: """{app}\readerfast.exe"" ""%1"""; Tasks: contextmenu
+
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.md\shell\ReaderFast"; ValueType: string; ValueName: ""; ValueData: "Leer con ReaderFast"; Flags: uninsdeletekey; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.md\shell\ReaderFast"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\icon.ico"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.md\shell\ReaderFast\command"; ValueType: string; ValueName: ""; ValueData: """{app}\readerfast.exe"" ""%1"""; Tasks: contextmenu
+
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.png\shell\ReaderFast"; ValueType: string; ValueName: ""; ValueData: "Leer con ReaderFast (OCR)"; Flags: uninsdeletekey; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.png\shell\ReaderFast"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\icon.ico"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.png\shell\ReaderFast\command"; ValueType: string; ValueName: ""; ValueData: """{app}\readerfast.exe"" ""%1"""; Tasks: contextmenu
+
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.jpg\shell\ReaderFast"; ValueType: string; ValueName: ""; ValueData: "Leer con ReaderFast (OCR)"; Flags: uninsdeletekey; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.jpg\shell\ReaderFast"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\icon.ico"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.jpg\shell\ReaderFast\command"; ValueType: string; ValueName: ""; ValueData: """{app}\readerfast.exe"" ""%1"""; Tasks: contextmenu
+
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.jpeg\shell\ReaderFast"; ValueType: string; ValueName: ""; ValueData: "Leer con ReaderFast (OCR)"; Flags: uninsdeletekey; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.jpeg\shell\ReaderFast"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\icon.ico"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.jpeg\shell\ReaderFast\command"; ValueType: string; ValueName: ""; ValueData: """{app}\readerfast.exe"" ""%1"""; Tasks: contextmenu
 
 [Icons]
 Name: "{group}\ReaderFast"; Filename: "{app}\readerfast.exe"; IconFilename: "{app}\icon.ico"

@@ -1,6 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use readerfast::app::ReaderApp;
+use readerfast::app::{ReaderApp, StartupAction};
+use readerfast::integration::{
+    capture_selected_text, try_forward_open_file, try_forward_read_text,
+};
 use std::path::PathBuf;
 
 fn load_icon() -> Option<eframe::egui::IconData> {
@@ -14,15 +17,71 @@ fn load_icon() -> Option<eframe::egui::IconData> {
     })
 }
 
+fn parse_startup_action() -> Option<StartupAction> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.is_empty() {
+        return Some(StartupAction::None);
+    }
+
+    match args[0].as_str() {
+        "--read-selection" => {
+            if let Some(text) = capture_selected_text(true) {
+                if try_forward_read_text(&text, "Selección rápida") {
+                    return None; // Ya enviado a la instancia abierta
+                }
+                return Some(StartupAction::ReadText {
+                    text,
+                    source: "Selección rápida".to_string(),
+                });
+            }
+            Some(StartupAction::None)
+        }
+        "--read-clipboard" => {
+            if let Some(text) = capture_selected_text(false) {
+                if try_forward_read_text(&text, "Portapapeles") {
+                    return None;
+                }
+                return Some(StartupAction::ReadText {
+                    text,
+                    source: "Portapapeles".to_string(),
+                });
+            }
+            Some(StartupAction::None)
+        }
+        "--read-text" => {
+            let text = args[1..].join(" ");
+            if !text.trim().is_empty() {
+                if try_forward_read_text(&text, "Texto externo") {
+                    return None;
+                }
+                return Some(StartupAction::ReadText {
+                    text,
+                    source: "Texto externo".to_string(),
+                });
+            }
+            Some(StartupAction::None)
+        }
+        other => {
+            let path = PathBuf::from(other);
+            if path.is_file() && try_forward_open_file(&path) {
+                return None; // Ya enviado a la instancia abierta
+            }
+            Some(StartupAction::OpenFile(path))
+        }
+    }
+}
+
 fn main() -> eframe::Result<()> {
     env_logger::init();
 
-    let initial_file: Option<PathBuf> = std::env::args_os().nth(1).map(PathBuf::from);
+    let Some(startup) = parse_startup_action() else {
+        return Ok(());
+    };
 
     let mut viewport = eframe::egui::ViewportBuilder::default()
-        .with_title("ReaderFast — Lector de voz ultrarrápido")
-        .with_inner_size([960.0, 690.0])
-        .with_min_inner_size([640.0, 480.0])
+        .with_title("ReaderFast")
+        .with_inner_size([980.0, 700.0])
+        .with_min_inner_size([620.0, 460.0])
         .with_drag_and_drop(true);
 
     if let Some(icon) = load_icon() {
@@ -37,6 +96,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "ReaderFast",
         options,
-        Box::new(move |_cc| Ok(Box::new(ReaderApp::new(initial_file)))),
+        Box::new(move |_cc| Ok(Box::new(ReaderApp::new(startup)))),
     )
 }

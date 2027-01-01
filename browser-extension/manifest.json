@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "ReaderFast — Leer selección en voz alta",
+  "version": "1.1.0",
+  "description": "Añade «Leer con ReaderFast» al clic derecho sobre cualquier texto seleccionado en el navegador.",
+  "permissions": ["contextMenus", "notifications"],
+  "host_permissions": ["http://127.0.0.1:47831/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "128": "icon.png"
+  }
+}

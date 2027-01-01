@@ -1,6 +1,9 @@
 pub mod app;
 pub mod assets;
+pub mod config;
 pub mod engine;
 pub mod extractor;
+pub mod icons;
+pub mod integration;
 pub mod player;
 pub mod segmenter;
