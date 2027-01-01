@@ -1,6 +1,6 @@
 [package]
 name = "readerfast"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 description = "Lector ultrarrápido en Rust de texto, PDF e imágenes (OCR) en voz alta con Piper TTS para Windows y Linux"
 authors = ["LUISFTEC <74120641+LUISFTEC@users.noreply.github.com>"]

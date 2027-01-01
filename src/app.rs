@@ -1,4 +1,4 @@
-//! Interfaz gráfica profesional multiplataforma (Windows y Linux) en Rust con egui/eframe.
+//! Interfaz gráfica profesional Studio Pro (Windows y Linux) en Rust con egui/eframe.
 
 use crate::assets::{
     default_model_path, delete_installed_voice, find_piper_binary, list_available_voices,
@@ -10,7 +10,10 @@ use crate::engine::{EngineEvent, PiperEngine};
 use crate::extractor::{
     clean_extracted_text, spawn_import_file, spawn_import_rgba_image, ImportEvent,
 };
-use crate::icons::{icon_button, pro_progress_bar, VectorIcon};
+use crate::icons::{
+    circle_icon_button, pill_button, studio_progress_bar, studio_volume_slider, ButtonStyle,
+    IconKind,
+};
 use crate::integration::{
     capture_selected_text, spawn_ipc_server, ExternalCommand, HotkeyBridge,
 };
@@ -18,8 +21,8 @@ use crate::player::{Player, PlayerEvent, PlayerState, NANOSECONDS};
 use crate::segmenter::{compute_text_stats, segment_text, Segment, TextStats};
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use eframe::egui::{
-    self, Align, Color32, CornerRadius, FontId, Frame, Layout, Margin, RichText, ScrollArea,
-    Stroke, TextEdit, TextFormat, Vec2, ViewportCommand, WindowLevel,
+    self, Align, Color32, CornerRadius, FontId, Frame, Layout, Margin, Rect, RichText, ScrollArea,
+    Shadow, Stroke, TextEdit, TextFormat, Vec2, ViewportCommand, WindowLevel,
 };
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -73,6 +76,95 @@ enum ResolvedTheme {
     Sepia,
 }
 
+struct UiPalette {
+    canvas: Color32,
+    bar_bg: Color32,
+    card_bg: Color32,
+    text: Color32,
+    muted: Color32,
+    accent: Color32,
+    accent_hover: Color32,
+    accent_active: Color32,
+    accent_glow: Color32,
+    highlight: Color32,
+    border: Color32,
+    track_bg: Color32,
+    knob_fill: Color32,
+    pill_bg: Color32,
+    pill_hover: Color32,
+    pill_active: Color32,
+    pill_border: Color32,
+    pill_border_hover: Color32,
+    ghost_hover: Color32,
+    ghost_active: Color32,
+    danger_hover: Color32,
+    danger_fg: Color32,
+    success: Color32,
+    shadow: Shadow,
+}
+
+impl UiPalette {
+    fn primary_btn(&self) -> ButtonStyle {
+        ButtonStyle {
+            bg: self.accent,
+            bg_hover: self.accent_hover,
+            bg_active: self.accent_active,
+            border: Color32::TRANSPARENT,
+            border_hover: Color32::TRANSPARENT,
+            fg: Color32::WHITE,
+            glow: Some(self.accent_glow),
+        }
+    }
+
+    fn secondary_pill(&self) -> ButtonStyle {
+        ButtonStyle {
+            bg: self.pill_bg,
+            bg_hover: self.pill_hover,
+            bg_active: self.pill_active,
+            border: self.pill_border,
+            border_hover: self.pill_border_hover,
+            fg: self.text,
+            glow: None,
+        }
+    }
+
+    fn ghost_btn(&self) -> ButtonStyle {
+        ButtonStyle {
+            bg: Color32::TRANSPARENT,
+            bg_hover: self.ghost_hover,
+            bg_active: self.ghost_active,
+            border: Color32::TRANSPARENT,
+            border_hover: self.pill_border,
+            fg: self.text,
+            glow: None,
+        }
+    }
+
+    fn stop_btn(&self) -> ButtonStyle {
+        ButtonStyle {
+            bg: self.pill_bg,
+            bg_hover: self.danger_hover,
+            bg_active: self.danger_hover,
+            border: self.pill_border,
+            border_hover: self.danger_fg.gamma_multiply(0.55),
+            fg: self.text,
+            glow: None,
+        }
+    }
+
+    fn active_toggle(&self) -> ButtonStyle {
+        ButtonStyle {
+            bg: self.accent,
+            bg_hover: self.accent_hover,
+            bg_active: self.accent_active,
+            border: Color32::TRANSPARENT,
+            border_hover: Color32::TRANSPARENT,
+            fg: Color32::WHITE,
+            glow: Some(self.accent_glow),
+        }
+    }
+}
+
 pub struct ReaderApp {
     config: AppConfig,
     system_is_dark: bool,
@@ -97,6 +189,7 @@ pub struct ReaderApp {
     needs_setup: bool,
     show_voices_window: bool,
     show_integration_window: bool,
+    show_design_window: bool,
 
     engine: PiperEngine,
     engine_rx: Receiver<EngineEvent>,
@@ -137,8 +230,13 @@ impl ReaderApp {
         let (file_pick_tx, file_pick_rx) = unbounded();
         let (ipc_tx, ipc_rx) = unbounded();
 
-        spawn_ipc_server(ipc_tx);
-        let hotkeys = HotkeyBridge::try_register();
+        let is_primary =
+            std::env::var_os("READERFAST_STANDALONE").is_none() && spawn_ipc_server(ipc_tx);
+        let hotkeys = if is_primary {
+            HotkeyBridge::try_register()
+        } else {
+            None
+        };
 
         let mut engine = PiperEngine::new(engine_tx);
         engine.set_speed(SPEED_PRESETS[config.speed_idx].1);
@@ -172,8 +270,7 @@ impl ReaderApp {
 
             text: String::new(),
             stats: compute_text_stats("", 1.0),
-            source_label: "Arrastra aquí un PDF, foto o texto · Atajo global: Ctrl+Alt+R"
-                .to_string(),
+            source_label: "Arrastra un PDF, foto o texto · Atajo global: Ctrl+Alt+R".to_string(),
             subtitle: if needs_setup {
                 "Instalación inicial".to_string()
             } else {
@@ -191,6 +288,7 @@ impl ReaderApp {
             needs_setup,
             show_voices_window: false,
             show_integration_window: false,
+            show_design_window: false,
 
             engine,
             engine_rx,
@@ -406,8 +504,7 @@ impl ReaderApp {
         self.text.clear();
         self.all_segments.clear();
         self.update_stats();
-        self.source_label =
-            "Arrastra aquí un PDF, foto o texto · Atajo global: Ctrl+Alt+R".to_string();
+        self.source_label = "Arrastra un PDF, foto o texto · Atajo global: Ctrl+Alt+R".to_string();
     }
 
     fn play_or_resume(&mut self) {
@@ -589,7 +686,6 @@ impl ReaderApp {
     }
 
     fn poll_events(&mut self, ctx: &egui::Context) {
-        // 0. Detección periódica del tema del sistema (claro/oscuro en Windows y Linux)
         if self.config.theme == ThemeMode::System
             && self.last_theme_check.elapsed() > Duration::from_secs(2)
         {
@@ -601,19 +697,16 @@ impl ReaderApp {
             };
         }
 
-        // 1. Atajos globales del sistema (Ctrl+Alt+R / Ctrl+Alt+S)
         if let Some(ref hk) = self.hotkeys {
             if let Some(cmd) = hk.poll() {
                 self.handle_external_command(cmd, ctx);
             }
         }
 
-        // 2. Comandos desde IPC local (extensión de navegador, clic derecho, CLI)
         while let Ok(cmd) = self.ipc_rx.try_recv() {
             self.handle_external_command(cmd, ctx);
         }
 
-        // 3. Modo "Auto-leer al copiar" (Ctrl+C en cualquier app)
         if self.config.auto_read_clipboard
             && self.last_clipboard_check.elapsed() > Duration::from_millis(400)
         {
@@ -634,14 +727,12 @@ impl ReaderApp {
             }
         }
 
-        // 4. Diálogo de archivos
         while let Ok(picked) = self.file_pick_rx.try_recv() {
             if let Some(path) = picked {
                 self.load_file(path);
             }
         }
 
-        // 5. Instalación de Piper / descarga de voces
         while let Ok(ev) = self.setup_rx.try_recv() {
             match ev {
                 SetupEvent::Progress { message, fraction } => {
@@ -673,7 +764,6 @@ impl ReaderApp {
             }
         }
 
-        // 6. Importador PDF / OCR
         while let Ok(ev) = self.import_rx.try_recv() {
             match ev {
                 ImportEvent::Progress(msg) => {
@@ -697,7 +787,6 @@ impl ReaderApp {
             }
         }
 
-        // 7. Motor Piper
         while let Ok(ev) = self.engine_rx.try_recv() {
             match ev {
                 EngineEvent::VoiceReady { sample_rate, .. } => {
@@ -733,7 +822,6 @@ impl ReaderApp {
             }
         }
 
-        // 8. Reproductor de audio
         while let Ok(ev) = self.player_rx.try_recv() {
             match ev {
                 PlayerEvent::Finished => self.finish_reading(),
@@ -744,7 +832,6 @@ impl ReaderApp {
             }
         }
 
-        // 9. Sincronización por muestra del resaltado de frases
         if let (Some(ref mut reading), Some(ref player)) = (&mut self.reading, &self.player) {
             let pos = player.position_ns();
             let tl = reading.timeline.lock().unwrap();
@@ -772,7 +859,6 @@ impl ReaderApp {
             let _ = reading.session;
         }
 
-        // 10. Expiración automática del toast
         if let Some(ref toast) = self.toast {
             if toast.created.elapsed() > Duration::from_secs(4) {
                 self.toast = None;
@@ -789,12 +875,11 @@ impl ReaderApp {
                 self.load_file(path);
                 ctx.send_viewport_cmd(ViewportCommand::Focus);
             }
-            ExternalCommand::TogglePlayPause => {
-                self.toggle_play_pause();
+            ExternalCommand::Focus => {
+                ctx.send_viewport_cmd(ViewportCommand::Focus);
             }
-            ExternalCommand::Stop => {
-                self.stop_reading();
-            }
+            ExternalCommand::TogglePlayPause => self.toggle_play_pause(),
+            ExternalCommand::Stop => self.stop_reading(),
         }
     }
 
@@ -812,87 +897,169 @@ impl ReaderApp {
         if self.config.mini_mode != self.applied_mini_mode {
             self.applied_mini_mode = self.config.mini_mode;
             if self.config.mini_mode {
-                ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(Vec2::new(380.0, 118.0)));
-                ctx.send_viewport_cmd(ViewportCommand::InnerSize(Vec2::new(490.0, 136.0)));
+                ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(Vec2::new(400.0, 126.0)));
+                ctx.send_viewport_cmd(ViewportCommand::InnerSize(Vec2::new(500.0, 144.0)));
             } else {
-                ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(Vec2::new(620.0, 460.0)));
-                ctx.send_viewport_cmd(ViewportCommand::InnerSize(Vec2::new(980.0, 700.0)));
+                ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(Vec2::new(660.0, 480.0)));
+                ctx.send_viewport_cmd(ViewportCommand::InnerSize(Vec2::new(1000.0, 710.0)));
             }
         }
-    }
-
-    fn apply_theme(&self, ctx: &egui::Context) {
-        let mut visuals = match self.resolved_theme() {
-            ResolvedTheme::Light => {
-                let mut v = egui::Visuals::light();
-                v.panel_fill = Color32::from_rgb(245, 247, 250);
-                v.extreme_bg_color = Color32::WHITE;
-                v.faint_bg_color = Color32::from_rgb(236, 240, 246);
-                v.selection.bg_fill = Color32::from_rgb(41, 118, 224);
-                v
-            }
-            ResolvedTheme::Dark => {
-                let mut v = egui::Visuals::dark();
-                v.panel_fill = Color32::from_rgb(26, 29, 36);
-                v.extreme_bg_color = Color32::from_rgb(19, 21, 27);
-                v.faint_bg_color = Color32::from_rgb(35, 39, 48);
-                v.window_fill = Color32::from_rgb(30, 34, 42);
-                v.selection.bg_fill = Color32::from_rgb(56, 139, 253);
-                v
-            }
-            ResolvedTheme::Sepia => {
-                let mut v = egui::Visuals::light();
-                v.panel_fill = Color32::from_rgb(237, 228, 211);
-                v.extreme_bg_color = Color32::from_rgb(247, 240, 227);
-                v.faint_bg_color = Color32::from_rgb(228, 217, 198);
-                v.override_text_color = Some(Color32::from_rgb(56, 44, 31));
-                v.selection.bg_fill = Color32::from_rgb(176, 118, 52);
-                v
-            }
-        };
-        visuals.window_corner_radius = CornerRadius::same(12);
-        visuals.widgets.inactive.corner_radius = CornerRadius::same(8);
-        visuals.widgets.hovered.corner_radius = CornerRadius::same(8);
-        visuals.widgets.active.corner_radius = CornerRadius::same(8);
-        ctx.set_visuals(visuals);
     }
 
     fn palette(&self) -> UiPalette {
         match self.resolved_theme() {
-            ResolvedTheme::Light => UiPalette {
-                accent: Color32::from_rgb(41, 118, 224),
-                card_bg: Color32::WHITE,
-                text: Color32::from_rgb(28, 33, 42),
-                muted: Color32::from_rgb(106, 115, 129),
-                highlight: Color32::from_rgba_unmultiplied(41, 118, 224, 62),
-                border: Color32::from_rgb(220, 225, 234),
-                btn_bg: Color32::from_rgb(232, 237, 244),
-                btn_fg: Color32::from_rgb(38, 45, 56),
-                track_bg: Color32::from_rgb(224, 230, 239),
-            },
             ResolvedTheme::Dark => UiPalette {
-                accent: Color32::from_rgb(56, 139, 253),
-                card_bg: Color32::from_rgb(20, 22, 28),
-                text: Color32::from_rgb(234, 238, 245),
-                muted: Color32::from_rgb(142, 150, 166),
-                highlight: Color32::from_rgba_unmultiplied(56, 139, 253, 86),
-                border: Color32::from_rgb(48, 53, 65),
-                btn_bg: Color32::from_rgb(42, 47, 58),
-                btn_fg: Color32::from_rgb(228, 233, 242),
-                track_bg: Color32::from_rgb(46, 51, 63),
+                canvas: Color32::from_rgb(18, 20, 26),
+                bar_bg: Color32::from_rgb(24, 27, 35),
+                card_bg: Color32::from_rgb(26, 30, 39),
+                text: Color32::from_rgb(236, 240, 248),
+                muted: Color32::from_rgb(142, 152, 170),
+                accent: Color32::from_rgb(76, 141, 255),
+                accent_hover: Color32::from_rgb(100, 158, 255),
+                accent_active: Color32::from_rgb(56, 118, 232),
+                accent_glow: Color32::from_rgba_unmultiplied(76, 141, 255, 58),
+                highlight: Color32::from_rgba_unmultiplied(76, 141, 255, 76),
+                border: Color32::from_rgb(41, 46, 58),
+                track_bg: Color32::from_rgb(46, 52, 66),
+                knob_fill: Color32::WHITE,
+                pill_bg: Color32::from_rgb(34, 38, 49),
+                pill_hover: Color32::from_rgb(44, 50, 64),
+                pill_active: Color32::from_rgb(30, 34, 44),
+                pill_border: Color32::from_rgb(52, 59, 75),
+                pill_border_hover: Color32::from_rgb(78, 88, 112),
+                ghost_hover: Color32::from_rgb(38, 43, 56),
+                ghost_active: Color32::from_rgb(32, 36, 47),
+                danger_hover: Color32::from_rgba_unmultiplied(239, 68, 68, 48),
+                danger_fg: Color32::from_rgb(248, 113, 113),
+                success: Color32::from_rgb(52, 211, 153),
+                shadow: Shadow {
+                    offset: [0, 4],
+                    blur: 16,
+                    spread: 0,
+                    color: Color32::from_black_alpha(70),
+                },
+            },
+            ResolvedTheme::Light => UiPalette {
+                canvas: Color32::from_rgb(242, 245, 250),
+                bar_bg: Color32::WHITE,
+                card_bg: Color32::WHITE,
+                text: Color32::from_rgb(22, 28, 39),
+                muted: Color32::from_rgb(100, 112, 130),
+                accent: Color32::from_rgb(37, 99, 235),
+                accent_hover: Color32::from_rgb(29, 78, 216),
+                accent_active: Color32::from_rgb(30, 64, 175),
+                accent_glow: Color32::from_rgba_unmultiplied(37, 99, 235, 48),
+                highlight: Color32::from_rgba_unmultiplied(37, 99, 235, 46),
+                border: Color32::from_rgb(224, 230, 240),
+                track_bg: Color32::from_rgb(221, 228, 238),
+                knob_fill: Color32::WHITE,
+                pill_bg: Color32::from_rgb(246, 248, 252),
+                pill_hover: Color32::from_rgb(235, 240, 248),
+                pill_active: Color32::from_rgb(226, 232, 242),
+                pill_border: Color32::from_rgb(214, 221, 233),
+                pill_border_hover: Color32::from_rgb(176, 189, 210),
+                ghost_hover: Color32::from_rgb(237, 241, 248),
+                ghost_active: Color32::from_rgb(226, 233, 244),
+                danger_hover: Color32::from_rgba_unmultiplied(220, 38, 38, 28),
+                danger_fg: Color32::from_rgb(220, 38, 38),
+                success: Color32::from_rgb(22, 163, 74),
+                shadow: Shadow {
+                    offset: [0, 3],
+                    blur: 14,
+                    spread: 0,
+                    color: Color32::from_rgba_unmultiplied(15, 23, 42, 16),
+                },
             },
             ResolvedTheme::Sepia => UiPalette {
-                accent: Color32::from_rgb(176, 112, 42),
-                card_bg: Color32::from_rgb(248, 241, 228),
+                canvas: Color32::from_rgb(237, 229, 213),
+                bar_bg: Color32::from_rgb(245, 238, 224),
+                card_bg: Color32::from_rgb(250, 244, 232),
                 text: Color32::from_rgb(56, 44, 31),
-                muted: Color32::from_rgb(122, 104, 83),
-                highlight: Color32::from_rgba_unmultiplied(212, 150, 62, 78),
-                border: Color32::from_rgb(212, 198, 174),
-                btn_bg: Color32::from_rgb(226, 214, 193),
-                btn_fg: Color32::from_rgb(58, 45, 31),
-                track_bg: Color32::from_rgb(218, 206, 184),
+                muted: Color32::from_rgb(124, 105, 84),
+                accent: Color32::from_rgb(180, 83, 9),
+                accent_hover: Color32::from_rgb(156, 70, 8),
+                accent_active: Color32::from_rgb(132, 58, 7),
+                accent_glow: Color32::from_rgba_unmultiplied(180, 83, 9, 44),
+                highlight: Color32::from_rgba_unmultiplied(217, 119, 6, 56),
+                border: Color32::from_rgb(214, 200, 176),
+                track_bg: Color32::from_rgb(218, 205, 182),
+                knob_fill: Color32::from_rgb(255, 251, 243),
+                pill_bg: Color32::from_rgb(238, 229, 211),
+                pill_hover: Color32::from_rgb(229, 218, 197),
+                pill_active: Color32::from_rgb(220, 208, 185),
+                pill_border: Color32::from_rgb(204, 189, 162),
+                pill_border_hover: Color32::from_rgb(176, 156, 126),
+                ghost_hover: Color32::from_rgb(232, 221, 201),
+                ghost_active: Color32::from_rgb(224, 212, 190),
+                danger_hover: Color32::from_rgba_unmultiplied(185, 28, 28, 28),
+                danger_fg: Color32::from_rgb(185, 28, 28),
+                success: Color32::from_rgb(21, 128, 61),
+                shadow: Shadow {
+                    offset: [0, 3],
+                    blur: 14,
+                    spread: 0,
+                    color: Color32::from_rgba_unmultiplied(68, 48, 24, 18),
+                },
             },
         }
+    }
+
+    fn apply_theme(&self, ctx: &egui::Context, pal: &UiPalette) {
+        let mut visuals = match self.resolved_theme() {
+            ResolvedTheme::Dark => egui::Visuals::dark(),
+            ResolvedTheme::Light | ResolvedTheme::Sepia => egui::Visuals::light(),
+        };
+
+        visuals.panel_fill = pal.canvas;
+        visuals.window_fill = pal.bar_bg;
+        visuals.extreme_bg_color = pal.card_bg;
+        visuals.faint_bg_color = pal.pill_bg;
+        visuals.override_text_color = Some(pal.text);
+        visuals.selection.bg_fill = pal.accent;
+        visuals.window_corner_radius = CornerRadius::same(14);
+        visuals.window_stroke = Stroke::new(1.0_f32, pal.border);
+        visuals.window_shadow = pal.shadow;
+        visuals.popup_shadow = pal.shadow;
+
+        // Estilizar widgets estándar de egui (ComboBox, checkboxes, menús) para que combinen perfecto
+        let r = CornerRadius::same(9);
+        visuals.widgets.noninteractive.bg_fill = pal.bar_bg;
+        visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, pal.border);
+        visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, pal.text);
+        visuals.widgets.noninteractive.corner_radius = r;
+
+        visuals.widgets.inactive.bg_fill = pal.pill_bg;
+        visuals.widgets.inactive.weak_bg_fill = pal.pill_bg;
+        visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, pal.pill_border);
+        visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, pal.text);
+        visuals.widgets.inactive.corner_radius = r;
+
+        visuals.widgets.hovered.bg_fill = pal.pill_hover;
+        visuals.widgets.hovered.weak_bg_fill = pal.pill_hover;
+        visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, pal.pill_border_hover);
+        visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, pal.text);
+        visuals.widgets.hovered.corner_radius = r;
+        visuals.widgets.hovered.expansion = 0.0;
+
+        visuals.widgets.active.bg_fill = pal.pill_active;
+        visuals.widgets.active.weak_bg_fill = pal.pill_active;
+        visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, pal.accent);
+        visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, pal.text);
+        visuals.widgets.active.corner_radius = r;
+        visuals.widgets.active.expansion = 0.0;
+
+        visuals.widgets.open.bg_fill = pal.pill_hover;
+        visuals.widgets.open.weak_bg_fill = pal.pill_hover;
+        visuals.widgets.open.bg_stroke = Stroke::new(1.0_f32, pal.accent);
+        visuals.widgets.open.corner_radius = r;
+
+        ctx.set_visuals(visuals);
+        ctx.style_mut(|style| {
+            style.spacing.button_padding = Vec2::new(11.0, 6.0);
+            style.spacing.item_spacing = Vec2::new(7.0, 6.0);
+            style.spacing.interact_size.y = 30.0;
+            style.spacing.combo_height = 260.0;
+        });
     }
 
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
@@ -933,362 +1100,389 @@ impl ReaderApp {
         hovering
     }
 
-    fn draw_top_bar(&mut self, ctx: &egui::Context) {
-        let pal = self.palette();
+    fn draw_top_bar(&mut self, ctx: &egui::Context, pal: &UiPalette) {
         let state = self.player_state();
         let has_text = !self.text.trim().is_empty();
+        let player_ready = self.player.is_some();
+        let importing = self.importing;
+        let installing = self.installing;
+        let auto_read = self.config.auto_read_clipboard;
+        let subtitle_copy = self.subtitle.clone();
+
+        let mut do_open = false;
+        let mut do_paste = false;
+        let mut do_read_sel = false;
+        let mut do_clean = false;
+        let mut do_clear = false;
+        let mut do_toggle_auto = false;
+        let mut do_show_voices = false;
+        let mut do_show_integ = false;
+        let mut do_show_design = false;
+        let mut do_mini = false;
+        let mut do_install_default = false;
 
         egui::TopBottomPanel::top("header_bar")
             .frame(
                 Frame::default()
-                    .fill(ctx.style().visuals.panel_fill)
-                    .inner_margin(Margin::symmetric(14, 9))
+                    .fill(pal.bar_bg)
+                    .inner_margin(Margin::symmetric(16, 10))
                     .stroke(Stroke::new(1.0_f32, pal.border)),
             )
             .show(ctx, |ui| {
-                // Fila 1: Marca + estado | Voz + toggles pro + Diseño
-                let subtitle_copy = self.subtitle.clone();
-                let player_ready = self.player.is_some();
+                // Fila 1: Identidad + píldora de estado | Selector de voz + controles pro
                 egui::Sides::new().show(
                     ui,
                     |ui| {
                         ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            ui.label(RichText::new("ReaderFast").strong().size(15.5));
+                            ui.spacing_mut().item_spacing.x = 10.0;
+                            ui.label(
+                                RichText::new("ReaderFast")
+                                    .color(pal.text)
+                                    .strong()
+                                    .size(16.0),
+                            );
 
+                            // Píldora de estado elegante
                             let dot_color = match state {
                                 PlayerState::Playing => pal.accent,
-                                PlayerState::Paused => Color32::from_rgb(230, 155, 36),
+                                PlayerState::Paused => Color32::from_rgb(245, 158, 11),
                                 PlayerState::Idle => {
                                     if player_ready {
-                                        Color32::from_rgb(46, 170, 82)
+                                        pal.success
                                     } else {
                                         pal.muted
                                     }
                                 }
                             };
-                            let (dot_rect, _) =
-                                ui.allocate_exact_size(Vec2::splat(8.0), egui::Sense::hover());
-                            ui.painter().circle_filled(dot_rect.center(), 4.0, dot_color);
-                            ui.label(RichText::new(&subtitle_copy).color(pal.muted).size(12.0));
+                            Frame::default()
+                                .fill(pal.pill_bg)
+                                .stroke(Stroke::new(1.0_f32, pal.pill_border))
+                                .corner_radius(CornerRadius::same(12))
+                                .inner_margin(Margin::symmetric(9, 3))
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 6.0;
+                                        let (dot_r, _) = ui.allocate_exact_size(
+                                            Vec2::splat(7.0),
+                                            egui::Sense::hover(),
+                                        );
+                                        ui.painter().circle_filled(dot_r.center(), 3.5, dot_color);
+                                        ui.label(
+                                            RichText::new(&subtitle_copy)
+                                                .color(pal.muted)
+                                                .size(11.5),
+                                        );
+                                    });
+                                });
                         });
                     },
                     |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
+                        // Nota: el lado derecho de egui::Sides fluye de derecha a izquierda,
+                        // así que el orden visual final (izq -> der) será:
+                        // [Selector Voz] [Voces] [Mini] [Diseño]
+                        ui.spacing_mut().item_spacing.x = 7.0;
 
-                            // Selector de voz instalada
-                            if !self.voices.is_empty() {
-                                let current_label = self
-                                    .voices
-                                    .get(self.selected_voice_idx)
-                                    .map(|v| v.label.as_str())
-                                    .unwrap_or("Voz");
-                                let prev_idx = self.selected_voice_idx;
-                                egui::ComboBox::from_id_salt("voice_selector")
-                                    .selected_text(current_label)
-                                    .width(205.0)
-                                    .show_ui(ui, |ui| {
-                                        for (i, voice) in self.voices.iter().enumerate() {
-                                            ui.selectable_value(
-                                                &mut self.selected_voice_idx,
-                                                i,
-                                                &voice.label,
-                                            );
-                                        }
-                                    });
-                                if self.selected_voice_idx != prev_idx {
-                                    self.select_voice_by_index(self.selected_voice_idx);
-                                }
-                            } else if ui
-                                .add_enabled(!self.installing, egui::Button::new("Instalar voz"))
-                                .clicked()
-                            {
-                                self.start_setup(Some(DEFAULT_VOICE_ID.to_string()));
-                            }
+                        if pill_button(
+                            ui,
+                            Some(IconKind::Theme),
+                            "Diseño",
+                            30.0,
+                            if self.show_design_window {
+                                pal.active_toggle()
+                            } else {
+                                pal.secondary_pill()
+                            },
+                            true,
+                            "Tema (Sistema / Claro / Oscuro / Sepia) y tamaño de letra",
+                        )
+                        .clicked()
+                        {
+                            do_show_design = true;
+                        }
 
-                            if ui
-                                .button("Voces +")
-                                .on_hover_text("Descargar más voces neuronales en español, inglés, portugués y francés")
-                                .clicked()
-                            {
-                                self.show_voices_window = true;
-                            }
+                        if pill_button(
+                            ui,
+                            Some(IconKind::MiniMode),
+                            "Mini",
+                            30.0,
+                            pal.secondary_pill(),
+                            true,
+                            "Cambiar a Mini reproductor flotante siempre visible",
+                        )
+                        .clicked()
+                        {
+                            do_mini = true;
+                        }
 
-                            // Botón modo flotante Mini
-                            if icon_button(
-                                ui,
-                                VectorIcon::MiniMode,
-                                Vec2::new(28.0, 26.0),
-                                pal.btn_bg,
-                                pal.btn_fg,
-                                7,
-                                true,
-                                "Cambiar a Mini reproductor flotante (siempre encima de otras apps)",
-                            )
-                            .clicked()
-                            {
-                                self.config.mini_mode = true;
-                                self.save_config();
-                            }
+                        if pill_button(
+                            ui,
+                            Some(IconKind::Voices),
+                            "Voces",
+                            30.0,
+                            pal.secondary_pill(),
+                            true,
+                            "Explorar y descargar 13 voces neuronales",
+                        )
+                        .clicked()
+                        {
+                            do_show_voices = true;
+                        }
 
-                            // Menú Diseño (Tema + Fuente + Siempre visible)
-                            ui.menu_button("Diseño", |ui| {
-                                ui.set_min_width(240.0);
-                                ui.label(RichText::new("Tema de lectura").strong());
-                                ui.horizontal(|ui| {
-                                    for (mode, label) in [
-                                        (ThemeMode::System, "Sistema"),
-                                        (ThemeMode::Light, "Claro"),
-                                        (ThemeMode::Dark, "Oscuro"),
-                                        (ThemeMode::Sepia, "Sepia"),
-                                    ] {
-                                        if ui
-                                            .selectable_label(self.config.theme == mode, label)
-                                            .clicked()
-                                        {
-                                            self.config.theme = mode;
-                                            if mode == ThemeMode::System {
-                                                self.system_is_dark = detect_system_dark_mode();
-                                            }
-                                            self.save_config();
-                                        }
+                        if !self.voices.is_empty() {
+                            let current_label = self
+                                .voices
+                                .get(self.selected_voice_idx)
+                                .map(|v| v.label.as_str())
+                                .unwrap_or("Voz");
+                            let prev_idx = self.selected_voice_idx;
+                            egui::ComboBox::from_id_salt("voice_selector")
+                                .selected_text(RichText::new(current_label).size(12.5))
+                                .width(220.0)
+                                .show_ui(ui, |ui| {
+                                    for (i, voice) in self.voices.iter().enumerate() {
+                                        ui.selectable_value(
+                                            &mut self.selected_voice_idx,
+                                            i,
+                                            &voice.label,
+                                        );
                                     }
                                 });
-
-                                ui.add_space(6.0);
-                                ui.label(RichText::new("Tamaño de texto").strong());
-                                ui.horizontal(|ui| {
-                                    if ui.button("A−").clicked() {
-                                        self.config.font_pt =
-                                            (self.config.font_pt - 1.5).clamp(11.0, 28.0);
-                                        self.save_config();
-                                    }
-                                    if ui.button("Normal").clicked() {
-                                        self.config.font_pt = 16.0;
-                                        self.save_config();
-                                    }
-                                    if ui.button("A+").clicked() {
-                                        self.config.font_pt =
-                                            (self.config.font_pt + 1.5).clamp(11.0, 28.0);
-                                        self.save_config();
-                                    }
-                                    ui.label(
-                                        RichText::new(format!("{} pt", self.config.font_pt.round()))
-                                            .weak(),
-                                    );
-                                });
-
-                                ui.separator();
-                                if ui
-                                    .checkbox(
-                                        &mut self.config.always_on_top,
-                                        "Mantener ventana siempre encima",
-                                    )
-                                    .changed()
-                                {
-                                    self.save_config();
-                                }
-                                if ui.button("Cómo leer desde otras apps…").clicked() {
-                                    self.show_integration_window = true;
-                                    ui.close_menu();
-                                }
-                            });
-                        });
+                            if self.selected_voice_idx != prev_idx {
+                                self.select_voice_by_index(self.selected_voice_idx);
+                            }
+                        } else if pill_button(
+                            ui,
+                            Some(IconKind::Voices),
+                            "Instalar voz",
+                            30.0,
+                            pal.primary_btn(),
+                            !installing,
+                            "Descargar motor Piper y voz en español",
+                        )
+                        .clicked()
+                        {
+                            do_install_default = true;
+                        }
                     },
                 );
 
-                ui.add_space(6.0);
+                ui.add_space(8.0);
 
-                // Fila 2: Acciones de documento + Lectura desde cualquier app
-                let importing = self.importing;
-                let auto_read = self.config.auto_read_clipboard;
-                let mut do_open = false;
-                let mut do_paste = false;
-                let mut do_read_sel = false;
-                let mut do_clean = false;
-                let mut do_clear = false;
-                let mut do_toggle_auto = false;
-                let mut do_show_integ = false;
-
+                // Fila 2: Barra de acciones estilizada con iconos vectoriales limpios
                 egui::Sides::new().show(
                     ui,
                     |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 6.0;
-                            if ui
-                                .add_enabled(
-                                    !importing,
-                                    egui::Button::new("Abrir PDF / Foto")
-                                        .min_size(Vec2::new(0.0, 26.0)),
-                                )
-                                .on_hover_text("Abrir PDF, foto (OCR) o documento de texto (Ctrl+O)")
-                                .clicked()
+
+                            if pill_button(
+                                ui,
+                                Some(IconKind::FolderOpen),
+                                "Abrir PDF / Foto",
+                                30.0,
+                                pal.secondary_pill(),
+                                !importing,
+                                "Abrir PDF, foto (OCR) o documento de texto (Ctrl+O)",
+                            )
+                            .clicked()
                             {
                                 do_open = true;
                             }
 
-                            if ui
-                                .add_enabled(
-                                    !importing,
-                                    egui::Button::new("Pegar").min_size(Vec2::new(0.0, 26.0)),
-                                )
-                                .on_hover_text("Pegar imagen del portapapeles (OCR) o texto limpio")
-                                .clicked()
+                            if pill_button(
+                                ui,
+                                Some(IconKind::Clipboard),
+                                "Pegar",
+                                30.0,
+                                pal.ghost_btn(),
+                                !importing,
+                                "Pegar imagen del portapapeles (OCR) o texto limpio",
+                            )
+                            .clicked()
                             {
                                 do_paste = true;
                             }
 
-                            if ui
-                                .add_enabled(
-                                    !importing && player_ready,
-                                    egui::Button::new("Leer selección")
-                                        .min_size(Vec2::new(0.0, 26.0)),
-                                )
-                                .on_hover_text(
-                                    "Lee el texto seleccionado o copiado al instante (también con Ctrl+Alt+R en cualquier app)",
-                                )
-                                .clicked()
+                            if pill_button(
+                                ui,
+                                Some(IconKind::Selection),
+                                "Leer selección",
+                                30.0,
+                                pal.ghost_btn(),
+                                !importing && player_ready,
+                                "Lee el texto seleccionado o copiado al instante (atajo global: Ctrl+Alt+R)",
+                            )
+                            .clicked()
                             {
                                 do_read_sel = true;
                             }
 
-                            if ui
-                                .add_enabled(
-                                    has_text && state == PlayerState::Idle && !importing,
-                                    egui::Button::new("Limpiar").min_size(Vec2::new(0.0, 26.0)),
-                                )
-                                .on_hover_text("Limpiar saltos y guiones de PDF/OCR")
-                                .clicked()
+                            if pill_button(
+                                ui,
+                                Some(IconKind::Sparkles),
+                                "Limpiar",
+                                30.0,
+                                pal.ghost_btn(),
+                                has_text && state == PlayerState::Idle && !importing,
+                                "Limpiar saltos y guiones de PDF/OCR",
+                            )
+                            .clicked()
                             {
                                 do_clean = true;
                             }
 
-                            if ui
-                                .add_enabled(
-                                    has_text && !importing,
-                                    egui::Button::new("Vaciar").min_size(Vec2::new(0.0, 26.0)),
-                                )
-                                .on_hover_text("Vaciar el área de lectura")
-                                .clicked()
+                            if pill_button(
+                                ui,
+                                Some(IconKind::Trash),
+                                "Vaciar",
+                                30.0,
+                                pal.ghost_btn(),
+                                has_text && !importing,
+                                "Vaciar el área de lectura",
+                            )
+                            .clicked()
                             {
                                 do_clear = true;
                             }
                         });
                     },
                     |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
+                        // Orden derecha -> izquierda: Integración en el extremo derecho, Auto-leer a su izquierda
+                        ui.spacing_mut().item_spacing.x = 6.0;
 
-                            let btn = egui::Button::new(
-                                RichText::new(if auto_read {
-                                    "Auto-leer Ctrl+C: ON"
-                                } else {
-                                    "Auto-leer Ctrl+C"
-                                })
-                                .color(if auto_read { Color32::WHITE } else { pal.btn_fg })
-                                .size(12.0),
-                            )
-                            .fill(if auto_read { pal.accent } else { pal.btn_bg })
-                            .corner_radius(CornerRadius::same(13))
-                            .min_size(Vec2::new(0.0, 26.0));
+                        if pill_button(
+                            ui,
+                            Some(IconKind::Plug),
+                            "Integración",
+                            30.0,
+                            pal.ghost_btn(),
+                            true,
+                            "Atajos globales, clic derecho en archivos y extensión de navegador",
+                        )
+                        .clicked()
+                        {
+                            do_show_integ = true;
+                        }
 
-                            if ui
-                                .add(btn)
-                                .on_hover_text(
-                                    "Cuando está activo, cada vez que copies texto con Ctrl+C en CUALQUIER app (navegador, PDF, Word…), ReaderFast lo lee al instante.",
-                                )
-                                .clicked()
-                            {
-                                do_toggle_auto = true;
-                            }
-
-                            if ui
-                                .button("Integración")
-                                .on_hover_text("Atajos globales, menú contextual y extensión para navegador")
-                                .clicked()
-                            {
-                                do_show_integ = true;
-                            }
-                        });
+                        if pill_button(
+                            ui,
+                            Some(IconKind::AutoCopy),
+                            if auto_read {
+                                "Auto-leer Ctrl+C · ON"
+                            } else {
+                                "Auto-leer Ctrl+C"
+                            },
+                            30.0,
+                            if auto_read {
+                                pal.active_toggle()
+                            } else {
+                                pal.secondary_pill()
+                            },
+                            true,
+                            "Al activarlo, cualquier texto que copies con Ctrl+C en otra app se leerá al instante",
+                        )
+                        .clicked()
+                        {
+                            do_toggle_auto = true;
+                        }
                     },
                 );
-
-                if do_open {
-                    self.open_file_dialog();
-                }
-                if do_paste {
-                    self.smart_paste();
-                }
-                if do_read_sel {
-                    self.read_current_selection_now();
-                }
-                if do_clean {
-                    self.clean_current_text();
-                }
-                if do_clear {
-                    self.clear_text();
-                }
-                if do_toggle_auto {
-                    self.config.auto_read_clipboard = !self.config.auto_read_clipboard;
-                    if self.config.auto_read_clipboard {
-                        self.last_clipboard_text = arboard::Clipboard::new()
-                            .ok()
-                            .and_then(|mut cb| cb.get_text().ok())
-                            .map(|s| s.trim().to_string());
-                        self.show_toast(
-                            "Auto-leer activado: copia texto (Ctrl+C) en cualquier app",
-                            false,
-                        );
-                    }
-                    self.save_config();
-                }
-                if do_show_integ {
-                    self.show_integration_window = true;
-                }
             });
+
+        if do_install_default {
+            self.start_setup(Some(DEFAULT_VOICE_ID.to_string()));
+        }
+        if do_show_voices {
+            self.show_voices_window = !self.show_voices_window;
+        }
+        if do_show_design {
+            self.show_design_window = !self.show_design_window;
+        }
+        if do_show_integ {
+            self.show_integration_window = !self.show_integration_window;
+        }
+        if do_mini {
+            self.config.mini_mode = true;
+            self.save_config();
+        }
+        if do_open {
+            self.open_file_dialog();
+        }
+        if do_paste {
+            self.smart_paste();
+        }
+        if do_read_sel {
+            self.read_current_selection_now();
+        }
+        if do_clean {
+            self.clean_current_text();
+        }
+        if do_clear {
+            self.clear_text();
+        }
+        if do_toggle_auto {
+            self.config.auto_read_clipboard = !self.config.auto_read_clipboard;
+            if self.config.auto_read_clipboard {
+                self.last_clipboard_text = arboard::Clipboard::new()
+                    .ok()
+                    .and_then(|mut cb| cb.get_text().ok())
+                    .map(|s| s.trim().to_string());
+                self.show_toast(
+                    "Auto-leer activado: copia texto (Ctrl+C) en cualquier app",
+                    false,
+                );
+            }
+            self.save_config();
+        }
     }
 
-    fn draw_bottom_player_bar(&mut self, ctx: &egui::Context) {
-        let pal = self.palette();
+    fn draw_bottom_player_bar(&mut self, ctx: &egui::Context, pal: &UiPalette) {
         egui::TopBottomPanel::bottom("player_bar")
             .frame(
                 Frame::default()
-                    .fill(ctx.style().visuals.panel_fill)
-                    .inner_margin(Margin::symmetric(16, 10))
+                    .fill(pal.bar_bg)
+                    .inner_margin(Margin::symmetric(20, 12))
                     .stroke(Stroke::new(1.0_f32, pal.border)),
             )
             .show(ctx, |ui| {
-                self.draw_player_contents(ui, &pal, false);
+                self.draw_player_contents(ui, pal, false);
             });
     }
 
     fn draw_player_contents(&mut self, ui: &mut egui::Ui, pal: &UiPalette, compact: bool) {
-        // 1. Barra de progreso profesional sin artefacto circular en 0%
-        let (fraction, progress_text, seekable) = if let Some(ref reading) = self.reading {
+        let (fraction, left_lbl, right_lbl, seekable) = if let Some(ref reading) = self.reading {
             let total = reading.segments.len().max(1);
             let cur = (reading.current_segment + 1).min(total);
             let frac = (cur as f32 / total as f32).clamp(0.0, 1.0);
             (
                 frac,
-                format!(
-                    "Frase {cur} de {total} · {}%",
-                    (frac * 100.0).round() as u32
-                ),
+                format!("Frase {cur} de {total}"),
+                format!("{}%", (frac * 100.0).round() as u32),
                 true,
             )
         } else if self.installing {
-            (self.install_progress, self.install_message.clone(), false)
+            (
+                self.install_progress,
+                self.install_message.clone(),
+                format!("{}%", (self.install_progress * 100.0).round() as u32),
+                false,
+            )
         } else if self.stats.words > 0 {
-            (0.0, "Listo para leer".to_string(), false)
+            (
+                0.0,
+                "Listo para leer".to_string(),
+                self.stats.eta_label.clone(),
+                false,
+            )
         } else {
-            (0.0, "Sin texto".to_string(), false)
+            (0.0, "Sin texto".to_string(), String::new(), false)
         };
 
-        if let Some(clicked_frac) = pro_progress_bar(
+        if let Some(clicked_frac) = studio_progress_bar(
             ui,
             fraction,
-            &progress_text,
+            &left_lbl,
+            &right_lbl,
             pal.accent,
             pal.track_bg,
             pal.muted,
@@ -1301,7 +1495,7 @@ impl ReaderApp {
             }
         }
 
-        ui.add_space(if compact { 6.0 } else { 8.0 });
+        ui.add_space(if compact { 6.0 } else { 10.0 });
 
         let state = self.player_state();
         let has_text = !self.text.trim().is_empty();
@@ -1310,19 +1504,17 @@ impl ReaderApp {
             && !self.switching_voice
             && !self.installing;
 
-        // 2. Fila de controles responsiva (NUNCA se solapa en ningún ancho)
         let avail_w = ui.available_width();
-        let stacked = avail_w < 430.0;
+        let stacked = avail_w < 460.0;
 
         if stacked {
-            // Ancho muy estrecho: transporte centrado arriba, velocidad + volumen abajo
             ui.vertical_centered(|ui| {
-                self.draw_transport_group(ui, pal, state, ready, has_text);
+                self.draw_transport_group(ui, pal, state, ready, has_text, compact);
             });
             ui.add_space(6.0);
             let (row_rect, _) =
-                ui.allocate_exact_size(Vec2::new(avail_w, 28.0), egui::Sense::hover());
-            let left_r = Rect::from_min_size(row_rect.min, Vec2::new(110.0, 28.0));
+                ui.allocate_exact_size(Vec2::new(avail_w, 30.0), egui::Sense::hover());
+            let left_r = Rect::from_min_size(row_rect.min, Vec2::new(115.0, 30.0));
             ui.allocate_new_ui(
                 egui::UiBuilder::new()
                     .max_rect(left_r)
@@ -1330,8 +1522,11 @@ impl ReaderApp {
                 |ui| self.draw_speed_control(ui, state),
             );
             let right_r = Rect::from_min_size(
-                egui::Pos2::new((row_rect.right() - 165.0).max(left_r.right() + 4.0), row_rect.top()),
-                Vec2::new(165.0, 28.0),
+                egui::Pos2::new(
+                    (row_rect.right() - 175.0).max(left_r.right() + 6.0),
+                    row_rect.top(),
+                ),
+                Vec2::new(175.0, 30.0),
             );
             ui.allocate_new_ui(
                 egui::UiBuilder::new()
@@ -1340,13 +1535,12 @@ impl ReaderApp {
                 |ui| self.draw_volume_control(ui, pal),
             );
         } else {
-            // Diseño horizontal limpio con 3 zonas calculadas sin superposición
-            let row_h = 36.0;
+            let row_h = if compact { 38.0 } else { 46.0 };
             let (full_rect, _) =
                 ui.allocate_exact_size(Vec2::new(avail_w, row_h), egui::Sense::hover());
 
             // Izquierda: Velocidad
-            let left_rect = Rect::from_min_size(full_rect.min, Vec2::new(120.0, row_h));
+            let left_rect = Rect::from_min_size(full_rect.min, Vec2::new(125.0, row_h));
             ui.allocate_new_ui(
                 egui::UiBuilder::new()
                     .max_rect(left_rect)
@@ -1354,11 +1548,11 @@ impl ReaderApp {
                 |ui| self.draw_speed_control(ui, state),
             );
 
-            // Centro: Transporte (ancho compacto ~216px, siempre centrado)
-            let transport_w = 224.0;
+            // Centro: Controles circulares Studio Pro perfectamente centrados
+            let transport_w = 210.0;
             let center_x = full_rect.center().x - transport_w * 0.5;
             let center_rect = Rect::from_min_size(
-                egui::Pos2::new(center_x.max(left_rect.right() + 6.0), full_rect.top()),
+                egui::Pos2::new(center_x.max(left_rect.right() + 8.0), full_rect.top()),
                 Vec2::new(transport_w, row_h),
             );
             ui.allocate_new_ui(
@@ -1367,14 +1561,14 @@ impl ReaderApp {
                     .layout(Layout::centered_and_justified(
                         egui::Direction::LeftToRight,
                     )),
-                |ui| self.draw_transport_group(ui, pal, state, ready, has_text),
+                |ui| self.draw_transport_group(ui, pal, state, ready, has_text, compact),
             );
 
-            // Derecha: Volumen
-            let right_w = 165.0;
+            // Derecha: Volumen con ondas curvas y slider moderno
+            let right_w = 178.0;
             let right_rect = Rect::from_min_size(
                 egui::Pos2::new(
-                    (full_rect.right() - right_w).max(center_rect.right() + 6.0),
+                    (full_rect.right() - right_w).max(center_rect.right() + 8.0),
                     full_rect.top(),
                 ),
                 Vec2::new(right_w, row_h),
@@ -1389,28 +1583,25 @@ impl ReaderApp {
     }
 
     fn draw_speed_control(&mut self, ui: &mut egui::Ui, state: PlayerState) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 5.0;
-            let prev = self.config.speed_idx;
-            egui::ComboBox::from_id_salt("speed_selector")
-                .selected_text(SPEED_PRESETS[self.config.speed_idx].0)
-                .width(68.0)
-                .show_ui(ui, |ui| {
-                    for (i, (label, _)) in SPEED_PRESETS.iter().enumerate() {
-                        ui.selectable_value(&mut self.config.speed_idx, i, *label);
-                    }
-                });
-            if self.config.speed_idx != prev {
-                let speed = SPEED_PRESETS[self.config.speed_idx].1;
-                self.engine.set_speed(speed);
-                self.update_stats();
-                self.save_config();
-                if self.reading.is_some() && state == PlayerState::Playing {
-                    let cur = self.reading.as_ref().unwrap().current_segment;
-                    self.restart_from_segment(cur);
+        let prev = self.config.speed_idx;
+        egui::ComboBox::from_id_salt("speed_selector")
+            .selected_text(RichText::new(SPEED_PRESETS[self.config.speed_idx].0).size(12.5))
+            .width(74.0)
+            .show_ui(ui, |ui| {
+                for (i, (label, _)) in SPEED_PRESETS.iter().enumerate() {
+                    ui.selectable_value(&mut self.config.speed_idx, i, *label);
                 }
+            });
+        if self.config.speed_idx != prev {
+            let speed = SPEED_PRESETS[self.config.speed_idx].1;
+            self.engine.set_speed(speed);
+            self.update_stats();
+            self.save_config();
+            if self.reading.is_some() && state == PlayerState::Playing {
+                let cur = self.reading.as_ref().unwrap().current_segment;
+                self.restart_from_segment(cur);
             }
-        });
+        }
     }
 
     fn draw_transport_group(
@@ -1420,18 +1611,19 @@ impl ReaderApp {
         state: PlayerState,
         ready: bool,
         has_text: bool,
+        compact: bool,
     ) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+        let main_d = if compact { 36.0 } else { 44.0 };
+        let side_d = if compact { 30.0 } else { 34.0 };
 
-            // Frase anterior
-            if icon_button(
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+
+            if circle_icon_button(
                 ui,
-                VectorIcon::Prev,
-                Vec2::splat(32.0),
-                pal.btn_bg,
-                pal.btn_fg,
-                16,
+                IconKind::Prev,
+                side_d,
+                pal.ghost_btn(),
                 state != PlayerState::Idle && self.reading.is_some(),
                 "Frase anterior (←)",
             )
@@ -1440,12 +1632,11 @@ impl ReaderApp {
                 self.skip_segment(-1);
             }
 
-            // Botón principal Play / Pausar (unificado, limpio y moderno)
             let is_playing = state == PlayerState::Playing;
             let primary_icon = if is_playing {
-                VectorIcon::Pause
+                IconKind::Pause
             } else {
-                VectorIcon::Play
+                IconKind::Play
             };
             let primary_tip = if is_playing {
                 "Pausar (Espacio)"
@@ -1454,19 +1645,13 @@ impl ReaderApp {
             } else {
                 "Reproducir"
             };
-            let can_primary = if is_playing {
-                true
-            } else {
-                ready && has_text
-            };
+            let can_primary = is_playing || (ready && has_text);
 
-            if icon_button(
+            if circle_icon_button(
                 ui,
                 primary_icon,
-                Vec2::new(48.0, 34.0),
-                pal.accent,
-                Color32::WHITE,
-                17,
+                main_d,
+                pal.primary_btn(),
                 can_primary,
                 primary_tip,
             )
@@ -1479,14 +1664,11 @@ impl ReaderApp {
                 }
             }
 
-            // Detener
-            if icon_button(
+            if circle_icon_button(
                 ui,
-                VectorIcon::Stop,
-                Vec2::splat(32.0),
-                pal.btn_bg,
-                pal.btn_fg,
-                16,
+                IconKind::Stop,
+                side_d,
+                pal.stop_btn(),
                 state != PlayerState::Idle,
                 "Detener (Esc)",
             )
@@ -1495,14 +1677,11 @@ impl ReaderApp {
                 self.stop_reading();
             }
 
-            // Frase siguiente
-            if icon_button(
+            if circle_icon_button(
                 ui,
-                VectorIcon::Next,
-                Vec2::splat(32.0),
-                pal.btn_bg,
-                pal.btn_fg,
-                16,
+                IconKind::Next,
+                side_d,
+                pal.ghost_btn(),
                 state != PlayerState::Idle && self.reading.is_some(),
                 "Frase siguiente (→)",
             )
@@ -1514,22 +1693,23 @@ impl ReaderApp {
     }
 
     fn draw_volume_control(&mut self, ui: &mut egui::Ui, pal: &UiPalette) {
-        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.spacing_mut().item_spacing.x = 7.0;
         let vol_pct = (self.config.volume * 100.0).round() as i32;
         ui.label(
             RichText::new(format!("{vol_pct:>3}%"))
                 .color(pal.muted)
-                .size(12.0)
+                .size(11.5)
                 .monospace(),
         );
 
-        ui.spacing_mut().slider_width = 78.0;
-        let resp = ui.add(
-            egui::Slider::new(&mut self.config.volume, 0.0..=1.0)
-                .show_value(false)
-                .step_by(0.05),
-        );
-        if resp.changed() {
+        if studio_volume_slider(
+            ui,
+            &mut self.config.volume,
+            92.0,
+            pal.accent,
+            pal.track_bg,
+            pal.knob_fill,
+        ) {
             if self.config.volume > 0.05 {
                 self.last_volume_nonzero = self.config.volume;
             }
@@ -1540,19 +1720,17 @@ impl ReaderApp {
         }
 
         let vol_icon = if self.config.volume <= 0.01 {
-            VectorIcon::VolumeMuted
+            IconKind::VolumeMuted
         } else if self.config.volume < 0.5 {
-            VectorIcon::VolumeLow
+            IconKind::VolumeLow
         } else {
-            VectorIcon::VolumeHigh
+            IconKind::VolumeHigh
         };
-        if icon_button(
+        if circle_icon_button(
             ui,
             vol_icon,
-            Vec2::splat(26.0),
-            Color32::TRANSPARENT,
-            pal.btn_fg,
-            6,
+            28.0,
+            pal.ghost_btn(),
             true,
             "Silenciar / Restaurar volumen",
         )
@@ -1571,28 +1749,30 @@ impl ReaderApp {
         }
     }
 
-    fn draw_mini_player_window(&mut self, ctx: &egui::Context) {
-        let pal = self.palette();
+    fn draw_mini_player_window(&mut self, ctx: &egui::Context, pal: &UiPalette) {
+        let preview = self
+            .reading
+            .as_ref()
+            .and_then(|r| {
+                r.highlighted
+                    .and_then(|(a, b)| self.text.get(a..b))
+                    .or_else(|| r.segments.get(r.current_segment).map(|s| s.text.as_str()))
+            })
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "Mini ReaderFast · Ctrl+Alt+R lee selección".to_string());
+
+        let auto_read = self.config.auto_read_clipboard;
+        let mut do_toggle_auto = false;
+        let mut do_expand = false;
+
         egui::CentralPanel::default()
             .frame(
                 Frame::default()
-                    .fill(ctx.style().visuals.panel_fill)
-                    .inner_margin(Margin::symmetric(12, 8)),
+                    .fill(pal.bar_bg)
+                    .inner_margin(Margin::symmetric(14, 10)),
             )
             .show(ctx, |ui| {
-                // Cabecera mini: texto actual o estado + controles rápidos
-                let preview = self
-                    .reading
-                    .as_ref()
-                    .and_then(|r| {
-                        r.highlighted
-                            .and_then(|(a, b)| self.text.get(a..b))
-                            .or_else(|| r.segments.get(r.current_segment).map(|s| s.text.as_str()))
-                    })
-                    .map(|s| s.trim().to_string())
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| "Mini ReaderFast · Ctrl+Alt+R lee selección".to_string());
-
                 egui::Sides::new().show(
                     ui,
                     |ui| {
@@ -1605,71 +1785,77 @@ impl ReaderApp {
                     },
                     |ui| {
                         ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 5.0;
-                            let active = self.config.auto_read_clipboard;
-                            if ui
-                                .add(
-                                    egui::Button::new(
-                                        RichText::new("Ctrl+C")
-                                            .size(11.0)
-                                            .color(if active { Color32::WHITE } else { pal.btn_fg }),
-                                    )
-                                    .fill(if active { pal.accent } else { pal.btn_bg })
-                                    .corner_radius(CornerRadius::same(10)),
-                                )
-                                .on_hover_text("Auto-leer al copiar (Ctrl+C) en cualquier app")
-                                .clicked()
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            if pill_button(
+                                ui,
+                                Some(IconKind::AutoCopy),
+                                "Ctrl+C",
+                                26.0,
+                                if auto_read {
+                                    pal.active_toggle()
+                                } else {
+                                    pal.secondary_pill()
+                                },
+                                true,
+                                "Auto-leer al copiar (Ctrl+C) en cualquier app",
+                            )
+                            .clicked()
                             {
-                                self.config.auto_read_clipboard = !self.config.auto_read_clipboard;
-                                self.save_config();
+                                do_toggle_auto = true;
                             }
 
-                            if icon_button(
+                            if circle_icon_button(
                                 ui,
-                                VectorIcon::ExpandMode,
-                                Vec2::splat(24.0),
-                                pal.btn_bg,
-                                pal.btn_fg,
-                                6,
+                                IconKind::ExpandMode,
+                                26.0,
+                                pal.secondary_pill(),
                                 true,
                                 "Volver a la vista completa",
                             )
                             .clicked()
                             {
-                                self.config.mini_mode = false;
-                                self.save_config();
+                                do_expand = true;
                             }
                         });
                     },
                 );
 
                 ui.add_space(6.0);
-                self.draw_player_contents(ui, &pal, true);
+                self.draw_player_contents(ui, pal, true);
             });
+
+        if do_toggle_auto {
+            self.config.auto_read_clipboard = !self.config.auto_read_clipboard;
+            self.save_config();
+        }
+        if do_expand {
+            self.config.mini_mode = false;
+            self.save_config();
+        }
     }
 
-    fn draw_center_reader(&mut self, ctx: &egui::Context, file_hovering: bool) {
-        let pal = self.palette();
+    fn draw_center_reader(&mut self, ctx: &egui::Context, pal: &UiPalette, file_hovering: bool) {
         let is_reading = self.reading.is_some();
 
         egui::CentralPanel::default()
             .frame(
                 Frame::default()
-                    .fill(ctx.style().visuals.panel_fill)
+                    .fill(pal.canvas)
                     .inner_margin(Margin {
-                        left: 16,
-                        right: 16,
-                        top: 10,
-                        bottom: 6,
+                        left: 18,
+                        right: 18,
+                        top: 14,
+                        bottom: 8,
                     }),
             )
             .show(ctx, |ui| {
                 if self.needs_setup && !self.installing {
+                    let mut do_setup = false;
                     Frame::default()
                         .fill(pal.accent.gamma_multiply(0.14))
                         .stroke(Stroke::new(1.0_f32, pal.accent))
-                        .corner_radius(CornerRadius::same(10))
-                        .inner_margin(Margin::symmetric(12, 8))
+                        .corner_radius(CornerRadius::same(12))
+                        .inner_margin(Margin::symmetric(14, 10))
                         .show(ui, |ui| {
                             egui::Sides::new().show(
                                 ui,
@@ -1679,19 +1865,29 @@ impl ReaderApp {
                                     );
                                 },
                                 |ui| {
-                                    if ui
-                                        .button("Instalar automáticamente (Español)")
-                                        .clicked()
+                                    if pill_button(
+                                        ui,
+                                        Some(IconKind::Voices),
+                                        "Instalar voz en español",
+                                        30.0,
+                                        pal.primary_btn(),
+                                        true,
+                                        "",
+                                    )
+                                    .clicked()
                                     {
-                                        self.start_setup(Some(DEFAULT_VOICE_ID.to_string()));
+                                        do_setup = true;
                                     }
                                 },
                             );
                         });
-                    ui.add_space(8.0);
+                    if do_setup {
+                        self.start_setup(Some(DEFAULT_VOICE_ID.to_string()));
+                    }
+                    ui.add_space(10.0);
                 }
 
-                let avail_height = (ui.available_height() - 26.0).max(150.0);
+                let avail_height = (ui.available_height() - 84.0).max(150.0);
                 let stroke = if file_hovering {
                     Stroke::new(2.0_f32, pal.accent)
                 } else {
@@ -1701,8 +1897,9 @@ impl ReaderApp {
                 Frame::default()
                     .fill(pal.card_bg)
                     .stroke(stroke)
-                    .corner_radius(CornerRadius::same(14))
-                    .inner_margin(Margin::symmetric(22, 18))
+                    .shadow(pal.shadow)
+                    .corner_radius(CornerRadius::same(16))
+                    .inner_margin(Margin::symmetric(26, 22))
                     .show(ui, |ui| {
                         ui.set_min_height(avail_height);
                         ui.set_max_height(avail_height);
@@ -1730,7 +1927,7 @@ impl ReaderApp {
                         }
                     });
 
-                ui.add_space(4.0);
+                ui.add_space(6.0);
 
                 egui::Sides::new().show(
                     ui,
@@ -1739,7 +1936,11 @@ impl ReaderApp {
                             if self.importing || self.installing || self.switching_voice {
                                 ui.spinner();
                             }
-                            ui.label(RichText::new(&self.source_label).color(pal.muted).size(12.0));
+                            ui.label(
+                                RichText::new(&self.source_label)
+                                    .color(pal.muted)
+                                    .size(12.0),
+                            );
                         });
                     },
                     |ui| {
@@ -1770,7 +1971,7 @@ impl ReaderApp {
             .id_salt("reader_active_scroll")
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 6.0;
+                ui.spacing_mut().item_spacing.y = 7.0;
                 for (idx, seg) in segments_snapshot.iter().enumerate() {
                     let is_current = hl == Some((seg.start, seg.end));
                     let mut job = egui::text::LayoutJob::default();
@@ -1787,7 +1988,9 @@ impl ReaderApp {
                     let display_slice = self.text.get(seg.start..seg.end).unwrap_or(seg.text.trim());
                     job.append(display_slice, 0.0, fmt);
 
-                    let resp = ui.add(egui::Label::new(job).wrap().sense(egui::Sense::click()));
+                    let resp = ui
+                        .add(egui::Label::new(job).wrap().sense(egui::Sense::click()))
+                        .on_hover_cursor(egui::CursorIcon::PointingHand);
                     if is_current && should_scroll {
                         resp.scroll_to_me(Some(Align::Center));
                     }
@@ -1805,7 +2008,82 @@ impl ReaderApp {
         }
     }
 
-    fn draw_voices_window(&mut self, ctx: &egui::Context) {
+    fn draw_design_window(&mut self, ctx: &egui::Context, pal: &UiPalette) {
+        if !self.show_design_window {
+            return;
+        }
+        let mut open = self.show_design_window;
+        egui::Window::new("Diseño y apariencia")
+            .open(&mut open)
+            .resizable(false)
+            .collapsible(false)
+            .default_width(340.0)
+            .show(ctx, |ui| {
+                ui.label(RichText::new("Tema de lectura").strong().size(13.0));
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    for (mode, label) in [
+                        (ThemeMode::System, "Sistema"),
+                        (ThemeMode::Light, "Claro"),
+                        (ThemeMode::Dark, "Oscuro"),
+                        (ThemeMode::Sepia, "Sepia"),
+                    ] {
+                        let style = if self.config.theme == mode {
+                            pal.active_toggle()
+                        } else {
+                            pal.secondary_pill()
+                        };
+                        if pill_button(ui, None, label, 30.0, style, true, "").clicked() {
+                            self.config.theme = mode;
+                            if mode == ThemeMode::System {
+                                self.system_is_dark = detect_system_dark_mode();
+                            }
+                            self.save_config();
+                        }
+                    }
+                });
+
+                ui.add_space(12.0);
+                ui.label(RichText::new("Tamaño de letra").strong().size(13.0));
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    if pill_button(ui, None, "A−", 30.0, pal.secondary_pill(), true, "").clicked() {
+                        self.config.font_pt = (self.config.font_pt - 1.5).clamp(11.0, 28.0);
+                        self.save_config();
+                    }
+                    if pill_button(ui, None, "Normal", 30.0, pal.secondary_pill(), true, "")
+                        .clicked()
+                    {
+                        self.config.font_pt = 16.0;
+                        self.save_config();
+                    }
+                    if pill_button(ui, None, "A+", 30.0, pal.secondary_pill(), true, "").clicked() {
+                        self.config.font_pt = (self.config.font_pt + 1.5).clamp(11.0, 28.0);
+                        self.save_config();
+                    }
+                    ui.label(
+                        RichText::new(format!("{} pt", self.config.font_pt.round()))
+                            .color(pal.muted),
+                    );
+                });
+
+                ui.add_space(12.0);
+                ui.separator();
+                ui.add_space(4.0);
+                if ui
+                    .checkbox(
+                        &mut self.config.always_on_top,
+                        "Mantener ventana siempre encima",
+                    )
+                    .changed()
+                {
+                    self.save_config();
+                }
+            });
+        self.show_design_window = open;
+    }
+
+    fn draw_voices_window(&mut self, ctx: &egui::Context, pal: &UiPalette) {
         if !self.show_voices_window {
             return;
         }
@@ -1818,100 +2096,125 @@ impl ReaderApp {
             .open(&mut open)
             .resizable(true)
             .collapsible(false)
-            .default_width(520.0)
-            .default_height(420.0)
+            .default_width(540.0)
+            .default_height(440.0)
             .show(ctx, |ui| {
-                ui.label("Voces locales de alta naturalidad (funcionan 100% sin conexión tras descargarlas):");
-                ui.add_space(6.0);
+                ui.label(
+                    RichText::new("Voces locales de alta naturalidad (100% sin conexión tras descargarlas):")
+                        .color(pal.muted),
+                );
+                ui.add_space(8.0);
 
-                // Pestañas de idioma
                 ui.horizontal(|ui| {
-                    ui.selectable_value(
-                        &mut self.voice_tab,
-                        VoiceLangGroup::Spanish,
-                        "Español (6)",
-                    );
-                    ui.selectable_value(
-                        &mut self.voice_tab,
-                        VoiceLangGroup::English,
-                        "Inglés (5)",
-                    );
-                    ui.selectable_value(
-                        &mut self.voice_tab,
-                        VoiceLangGroup::Other,
-                        "Portugués / Francés (2)",
-                    );
+                    for (grp, lbl) in [
+                        (VoiceLangGroup::Spanish, "Español (6)"),
+                        (VoiceLangGroup::English, "Inglés (5)"),
+                        (VoiceLangGroup::Other, "Portugués / Francés (2)"),
+                    ] {
+                        let style = if self.voice_tab == grp {
+                            pal.active_toggle()
+                        } else {
+                            pal.secondary_pill()
+                        };
+                        if pill_button(ui, None, lbl, 28.0, style, true, "").clicked() {
+                            self.voice_tab = grp;
+                        }
+                    }
                 });
+                ui.add_space(6.0);
                 ui.separator();
+                ui.add_space(4.0);
 
-                ScrollArea::vertical()
-                    .max_height(280.0)
-                    .show(ui, |ui| {
-                        for entry in VOICE_CATALOG.iter().filter(|v| v.group == self.voice_tab) {
-                            let installed_idx =
-                                self.voices.iter().position(|v| v.id == entry.id);
-                            let is_active = installed_idx == Some(self.selected_voice_idx);
+                ScrollArea::vertical().max_height(290.0).show(ui, |ui| {
+                    for entry in VOICE_CATALOG.iter().filter(|v| v.group == self.voice_tab) {
+                        let installed_idx = self.voices.iter().position(|v| v.id == entry.id);
+                        let is_active = installed_idx == Some(self.selected_voice_idx);
 
-                            egui::Sides::new().show(
-                                ui,
-                                |ui| {
-                                    ui.vertical(|ui| {
-                                        ui.label(RichText::new(entry.label).strong());
-                                        ui.label(
-                                            RichText::new(format!(
-                                                "{} · {} · Calidad {}",
-                                                entry.region, entry.gender, entry.quality
-                                            ))
-                                            .weak()
-                                            .size(11.5),
-                                        );
-                                    });
-                                },
-                                |ui| {
-                                    ui.horizontal(|ui| {
-                                        if let Some(idx) = installed_idx {
-                                            if is_active {
-                                                ui.label(
-                                                    RichText::new("Activa")
-                                                        .color(Color32::from_rgb(46, 170, 82))
-                                                        .strong(),
-                                                );
-                                            } else if ui.button("Usar").clicked() {
-                                                action_use = Some(idx);
-                                            }
-                                            if self.voices.len() > 1
-                                                && ui
-                                                    .add_enabled(
+                        Frame::default()
+                            .fill(pal.card_bg)
+                            .stroke(Stroke::new(1.0_f32, pal.border))
+                            .corner_radius(CornerRadius::same(10))
+                            .inner_margin(Margin::symmetric(12, 8))
+                            .show(ui, |ui| {
+                                egui::Sides::new().show(
+                                    ui,
+                                    |ui| {
+                                        ui.vertical(|ui| {
+                                            ui.label(RichText::new(entry.label).strong().size(13.5));
+                                            ui.label(
+                                                RichText::new(format!(
+                                                    "{} · {} · Calidad {}",
+                                                    entry.region, entry.gender, entry.quality
+                                                ))
+                                                .color(pal.muted)
+                                                .size(11.5),
+                                            );
+                                        });
+                                    },
+                                    |ui| {
+                                        ui.horizontal(|ui| {
+                                            if let Some(idx) = installed_idx {
+                                                if is_active {
+                                                    ui.label(
+                                                        RichText::new("● Activa")
+                                                            .color(pal.success)
+                                                            .strong(),
+                                                    );
+                                                } else if pill_button(
+                                                    ui,
+                                                    None,
+                                                    "Usar",
+                                                    28.0,
+                                                    pal.primary_btn(),
+                                                    true,
+                                                    "",
+                                                )
+                                                .clicked()
+                                                {
+                                                    action_use = Some(idx);
+                                                }
+                                                if self.voices.len() > 1
+                                                    && pill_button(
+                                                        ui,
+                                                        Some(IconKind::Trash),
+                                                        "",
+                                                        28.0,
+                                                        pal.stop_btn(),
                                                         !self.installing,
-                                                        egui::Button::new("Eliminar"),
+                                                        "Eliminar voz descargada",
                                                     )
                                                     .clicked()
-                                            {
-                                                action_delete = Some(entry.id.to_string());
-                                            }
-                                        } else if ui
-                                            .add_enabled(
+                                                {
+                                                    action_delete = Some(entry.id.to_string());
+                                                }
+                                            } else if pill_button(
+                                                ui,
+                                                None,
+                                                "Descargar",
+                                                28.0,
+                                                pal.secondary_pill(),
                                                 !self.installing,
-                                                egui::Button::new("Descargar"),
+                                                "",
                                             )
                                             .clicked()
-                                        {
-                                            action_download = Some(entry.id.to_string());
-                                        }
-                                    });
-                                },
-                            );
-                            ui.separator();
-                        }
-                    });
+                                            {
+                                                action_download = Some(entry.id.to_string());
+                                            }
+                                        });
+                                    },
+                                );
+                            });
+                        ui.add_space(5.0);
+                    }
+                });
 
                 if self.installing {
                     ui.add_space(6.0);
-                    let pal = self.palette();
-                    pro_progress_bar(
+                    studio_progress_bar(
                         ui,
                         self.install_progress,
                         &self.install_message,
+                        &format!("{}%", (self.install_progress * 100.0).round() as u32),
                         pal.accent,
                         pal.track_bg,
                         pal.muted,
@@ -1940,7 +2243,7 @@ impl ReaderApp {
         }
     }
 
-    fn draw_integration_window(&mut self, ctx: &egui::Context) {
+    fn draw_integration_window(&mut self, ctx: &egui::Context, pal: &UiPalette) {
         if !self.show_integration_window {
             return;
         }
@@ -1949,100 +2252,109 @@ impl ReaderApp {
             .open(&mut open)
             .resizable(false)
             .collapsible(false)
-            .default_width(500.0)
+            .default_width(510.0)
             .show(ctx, |ui| {
                 ui.label(
                     RichText::new("1. Atajo global en cualquier programa (Windows y Linux)")
                         .strong(),
                 );
                 ui.label(
-                    "Selecciona texto en Word, PDF, navegador, VS Code o cualquier app y pulsa:",
+                    RichText::new(
+                        "Selecciona texto en Word, PDF, navegador, VS Code o cualquier app y pulsa:",
+                    )
+                    .color(pal.muted),
                 );
-                ui.label(RichText::new("  • Ctrl + Alt + R  →  Leer el texto seleccionado").monospace());
-                ui.label(RichText::new("  • Ctrl + Alt + S  →  Pausar / Reanudar lectura").monospace());
+                ui.label(
+                    RichText::new("  • Ctrl + Alt + R  →  Leer el texto seleccionado").monospace(),
+                );
+                ui.label(
+                    RichText::new("  • Ctrl + Alt + S  →  Pausar / Reanudar lectura").monospace(),
+                );
 
-                ui.add_space(8.0);
+                ui.add_space(10.0);
                 ui.label(RichText::new("2. Modo Auto-leer al copiar (Ctrl+C)").strong());
                 ui.label(
-                    "Activa el botón «Auto-leer Ctrl+C» en la barra superior: cualquier texto que copies en cualquier programa se leerá al instante.",
+                    RichText::new(
+                        "Activa «Auto-leer Ctrl+C» arriba: cualquier texto que copies en otra app se lee al instante.",
+                    )
+                    .color(pal.muted),
                 );
 
-                ui.add_space(8.0);
+                ui.add_space(10.0);
                 ui.label(
                     RichText::new("3. Clic derecho en navegadores (Vivaldi / Chrome / Edge)")
                         .strong(),
                 );
                 ui.label(
-                    "Carga la carpeta «browser-extension» del repositorio en chrome://extensions (Modo desarrollador → Cargar descomprimida). Al seleccionar texto en cualquier web y hacer clic derecho aparecerá «Leer con ReaderFast».",
+                    RichText::new(
+                        "Carga la carpeta «browser-extension» en chrome://extensions (Modo desarrollador → Cargar descomprimida) para tener «Leer con ReaderFast» en el clic derecho web.",
+                    )
+                    .color(pal.muted),
                 );
 
-                ui.add_space(8.0);
+                ui.add_space(10.0);
                 ui.label(RichText::new("4. Clic derecho en archivos (PDF, fotos, TXT)").strong());
                 ui.label(
-                    "Tanto el instalador de Windows como el de Linux añaden «Leer con ReaderFast» al menú contextual de archivos.",
+                    RichText::new(
+                        "Los instaladores de Windows y Linux añaden «Leer con ReaderFast» al clic derecho en archivos.",
+                    )
+                    .color(pal.muted),
                 );
             });
         self.show_integration_window = open;
     }
 
-    fn draw_toast(&self, ctx: &egui::Context) {
+    fn draw_toast(&self, ctx: &egui::Context, pal: &UiPalette) {
         let Some(ref toast) = self.toast else {
             return;
         };
         let bg = if toast.is_error {
-            Color32::from_rgb(192, 57, 43)
+            Color32::from_rgb(200, 46, 46)
         } else {
-            Color32::from_rgb(36, 42, 54)
+            Color32::from_rgb(26, 32, 44)
         };
         egui::Area::new(egui::Id::new("toast_overlay"))
-            .anchor(egui::Align2::CENTER_TOP, Vec2::new(0.0, 14.0))
+            .anchor(egui::Align2::CENTER_BOTTOM, Vec2::new(0.0, -112.0))
             .interactable(false)
             .show(ctx, |ui| {
                 Frame::default()
                     .fill(bg)
-                    .corner_radius(CornerRadius::same(18))
+                    .stroke(Stroke::new(1.0_f32, pal.border))
+                    .shadow(pal.shadow)
+                    .corner_radius(CornerRadius::same(20))
                     .inner_margin(Margin::symmetric(16, 8))
                     .show(ui, |ui| {
-                        ui.label(RichText::new(&toast.message).color(Color32::WHITE).size(12.5));
+                        ui.label(
+                            RichText::new(&toast.message)
+                                .color(Color32::WHITE)
+                                .size(12.5),
+                        );
                     });
             });
     }
 }
 
-struct UiPalette {
-    accent: Color32,
-    card_bg: Color32,
-    text: Color32,
-    muted: Color32,
-    highlight: Color32,
-    border: Color32,
-    btn_bg: Color32,
-    btn_fg: Color32,
-    track_bg: Color32,
-}
-
-use eframe::egui::Rect;
-
 impl eframe::App for ReaderApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_events(ctx);
         self.sync_window_modes(ctx);
-        self.apply_theme(ctx);
+        let pal = self.palette();
+        self.apply_theme(ctx, &pal);
         self.handle_shortcuts(ctx);
         let file_hovering = self.handle_file_drops(ctx);
 
         if self.config.mini_mode {
-            self.draw_mini_player_window(ctx);
+            self.draw_mini_player_window(ctx, &pal);
         } else {
-            self.draw_top_bar(ctx);
-            self.draw_bottom_player_bar(ctx);
-            self.draw_center_reader(ctx, file_hovering);
+            self.draw_top_bar(ctx, &pal);
+            self.draw_bottom_player_bar(ctx, &pal);
+            self.draw_center_reader(ctx, &pal, file_hovering);
         }
-        self.draw_voices_window(ctx);
-        self.draw_integration_window(ctx);
-        self.draw_toast(ctx);
+        self.draw_design_window(ctx, &pal);
+        self.draw_voices_window(ctx, &pal);
+        self.draw_integration_window(ctx, &pal);
+        self.draw_toast(ctx, &pal);
 
-        // Mantener responsivos atajos globales, IPC, auto-leer y resaltado
         let poll_ms = if self.reading.is_some()
             || self.importing
             || self.installing

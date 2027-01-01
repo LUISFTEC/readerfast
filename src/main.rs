@@ -2,7 +2,7 @@
 
 use readerfast::app::{ReaderApp, StartupAction};
 use readerfast::integration::{
-    capture_selected_text, try_forward_open_file, try_forward_read_text,
+    capture_selected_text, try_forward_focus, try_forward_open_file, try_forward_read_text,
 };
 use std::path::PathBuf;
 
@@ -18,8 +18,12 @@ fn load_icon() -> Option<eframe::egui::IconData> {
 }
 
 fn parse_startup_action() -> Option<StartupAction> {
+    let standalone = std::env::var_os("READERFAST_STANDALONE").is_some();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {
+        if !standalone && try_forward_focus() {
+            return None; // Enfocar instancia ya abierta sin duplicar
+        }
         return Some(StartupAction::None);
     }
 
@@ -63,7 +67,8 @@ fn parse_startup_action() -> Option<StartupAction> {
         }
         other => {
             let path = PathBuf::from(other);
-            if path.is_file() && try_forward_open_file(&path) {
+            let standalone = std::env::var_os("READERFAST_STANDALONE").is_some();
+            if !standalone && path.is_file() && try_forward_open_file(&path) {
                 return None; // Ya enviado a la instancia abierta
             }
             Some(StartupAction::OpenFile(path))

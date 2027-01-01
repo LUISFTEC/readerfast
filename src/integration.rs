@@ -23,6 +23,7 @@ pub const IPC_ADDR: &str = "127.0.0.1:47831";
 pub enum ExternalCommand {
     ReadText { text: String, source: String },
     OpenFile(PathBuf),
+    Focus,
     TogglePlayPause,
     Stop,
 }
@@ -167,6 +168,10 @@ pub fn try_forward_open_file(path: &std::path::Path) -> bool {
     post_local_ipc("/open", &payload)
 }
 
+pub fn try_forward_focus() -> bool {
+    post_local_ipc("/focus", "{}")
+}
+
 fn post_local_ipc(endpoint: &str, json_body: &str) -> bool {
     let Ok(addr) = IPC_ADDR.parse() else {
         return false;
@@ -189,22 +194,22 @@ fn post_local_ipc(endpoint: &str, json_body: &str) -> bool {
     matches!(stream.read(&mut buf), Ok(n) if n > 0 && std::str::from_utf8(&buf[..n]).unwrap_or("").contains("200"))
 }
 
-/// Inicia el servidor HTTP/IPC local (`127.0.0.1:47831`) en segundo plano para recibir texto
-/// desde la extensión del navegador, atajos externos y el menú contextual del sistema.
-pub fn spawn_ipc_server(tx: Sender<ExternalCommand>) {
+/// Inicia el servidor HTTP/IPC local (`127.0.0.1:47831`) en segundo plano.
+/// Devuelve `true` si esta instancia obtuvo el puerto (instancia primaria).
+pub fn spawn_ipc_server(tx: Sender<ExternalCommand>) -> bool {
+    let Ok(listener) = TcpListener::bind(IPC_ADDR) else {
+        log::warn!("Puerto IPC {IPC_ADDR} ya en uso por otra instancia.");
+        return false;
+    };
     thread::Builder::new()
         .name("readerfast-ipc".to_string())
         .spawn(move || {
-            let Ok(listener) = TcpListener::bind(IPC_ADDR) else {
-                log::warn!("Puerto IPC {IPC_ADDR} ya en uso por otra instancia.");
-                return;
-            };
             for stream in listener.incoming().flatten() {
                 let tx_clone = tx.clone();
                 thread::spawn(move || handle_http_client(stream, tx_clone));
             }
         })
-        .ok();
+        .is_ok()
 }
 
 fn handle_http_client(mut stream: TcpStream, tx: Sender<ExternalCommand>) {
@@ -293,6 +298,10 @@ fn handle_http_client(mut stream: TcpStream, tx: Sender<ExternalCommand>) {
             } else {
                 write_http_response(&mut stream, "400 Bad Request", r#"{"ok":false}"#);
             }
+        }
+        ("POST", "/focus") => {
+            let _ = tx.send(ExternalCommand::Focus);
+            write_http_response(&mut stream, "200 OK", r#"{"ok":true}"#);
         }
         ("POST", "/control") => {
             if let Ok(p) = serde_json::from_str::<ControlPayload>(&body) {
